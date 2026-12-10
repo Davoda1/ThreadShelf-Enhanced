@@ -39,6 +39,7 @@ behavior changes:
 | `npm run build:server` | Compiled server and MCP output |
 | `npm run check` | Dependency security, repository hygiene, lint, TypeScript, unit, integration, UI build and browser checks |
 | `python3 test/source-release.test.py` | Source archive contents, permissions, exclusions and reproducibility (use `python` on Windows) |
+| `python3 test/viewer-icon-extraction.test.py` | Synthetic viewer extraction, input validation and safe output handling (use `python` on Windows) |
 
 Install the browser once with `npx playwright install chromium`. Integration
 tests use temporary stores; never redirect them to a live archive. Report which

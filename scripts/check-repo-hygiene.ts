@@ -23,6 +23,7 @@ const forbiddenDirectories =
 const forbiddenExtensions =
   /\.(?:zip|7z|tar|gz|gguf|onnx|lance|txn|manifest|db|sqlite3?|sqlite-(?:journal|wal|shm)|pem|key|p12|log)$/i;
 const allowedJson = [
+  /^scripts\/viewer-icon-extraction-map\.json$/,
   /^vendor\/transformers\/(?:build-report|source-lock|package-template)\.json$/,
   /^(?:package|package-lock|tsconfig|tsconfig\.build|vite\.config)\.json$/i,
   /^client\/(?:package|tsconfig)\.json$/i,

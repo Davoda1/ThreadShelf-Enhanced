@@ -75,7 +75,7 @@ responsive tables, chart and form controls, HTML preview model and image-request
 association. The first-open parser admits small, bounded Markdown and native
 records while retaining Enhanced’s native image and link handling. The
 first-party adaptations are by davoda1 under the retained Reader MIT licence.
-The offline icon catalogue uses recorded export-viewer geometry. Its 1,737 Lucide
+The bundled offline icon catalogue uses recorded export-viewer geometry. Its 1,737 Lucide
 routes correspond to 1,535 distinct shapes from Lucide 0.456.0. Geometry for
 743 of the 874 native routes also appears in OpenAI Apps SDK UI 0.2.2. Saved names with
 unavailable native, light or vendor geometry display their original labels. See the [icon sources,

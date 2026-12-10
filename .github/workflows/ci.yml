@@ -330,6 +330,10 @@ jobs:
         timeout-minutes: 5
         run: python test/source-release.test.py
 
+      - name: Local icon extraction checks
+        timeout-minutes: 2
+        run: python test/viewer-icon-extraction.test.py
+
       - name: Build committed source archives
         timeout-minutes: 2
         run: python scripts/release-source.py --output "$RUNNER_TEMP/threadshelf-source"

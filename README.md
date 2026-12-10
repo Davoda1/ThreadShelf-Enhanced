@@ -46,6 +46,7 @@ See [security and privacy](SECURITY.md).
 
 - Eligible messages retain their Markdown and saved widgets on first opening across a scheduling pause. Read rich tables, columns and charts within the message width. Supported saved controls work locally in the reader. Expand a long response to reach its remaining text, cards and captions.
 - Read saved image and product carousels in the order supplied by the message. An unavailable image retains a readable label while the rest of the response remains accessible.
+- The default reader includes 2,280 source-verified icon shapes. Installations with a supported standalone export viewer or an existing recognized catalogue can [build a separate local reader](docs/CONVERSATION-DISPLAY.md#optional-complete-icon-catalogue) with all 2,457 shapes. An unavailable shape keeps its saved icon name.
 - Switch eligible HTML documents between their original code and a sandboxed preview. Standalone SVG retains its inert image preview. Whole-turn copy and conversation export preserve original text, including Unicode.
 - Use **Hide intermediate JSON-only AI responses** to shorten a conversation on screen. The setting is off by default. Final JSON responses, fenced examples and the archived conversation remain available.
 - Review recognized official export representations and referenced media with the existing durable import workflow. See [import support](#import-support-and-known-limits).

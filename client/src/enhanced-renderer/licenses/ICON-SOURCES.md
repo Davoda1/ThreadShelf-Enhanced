@@ -5,6 +5,9 @@ export widgets. ThreadShelf Local Reader supplied the static catalogue.
 `official-icon-data.js` contains 2,280 SVG shapes and has SHA-256
 `a842ffe1ad5c1074801696a406dc73ca4d201571048958a552eed60fcf550cd9`.
 The route tables also contain aliases. An alias selects an existing shape.
+These counts and notices describe the public source distribution. For an
+installation with a compatible full catalogue, see the [local client build
+guide](../../../../docs/CONVERSATION-DISPLAY.md#optional-complete-icon-catalogue).
 
 ## Public source comparison
 

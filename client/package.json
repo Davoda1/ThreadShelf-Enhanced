@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:local-icons": "tsc -b && vite build --mode local-icons",
     "preview": "vite preview"
   },
   "dependencies": {

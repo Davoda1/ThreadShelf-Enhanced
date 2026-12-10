@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,37 @@ export const packageRoot = (): string => PACKAGE_ROOT;
 
 /** Path to a file shipped inside the package, e.g. the built UI or an export script. */
 export const packagePath = (...segments: string[]): string => join(PACKAGE_ROOT, ...segments);
+
+/** Serve only the standard package UI or the installation's dedicated local icon build. */
+export const clientAssetPath = (
+  root = PACKAGE_ROOT,
+  localIcons = process.env.THREADSHELF_LOCAL_ICON_CLIENT === '1',
+): string => {
+  if (!localIcons) return join(root, 'public');
+  const local = join(root, '.local');
+  const client = join(local, 'icon-client');
+  try {
+    const marker = join(client, '.threadshelf-local-client');
+    const versionFile = lstatSync(marker);
+    if (
+      lstatSync(local).isDirectory() &&
+      lstatSync(client).isDirectory() &&
+      lstatSync(join(client, 'index.html')).isFile() &&
+      versionFile.isFile() &&
+      versionFile.size <= 64
+    ) {
+      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+        version: string;
+      };
+      if (readFileSync(marker, 'utf8') === pkg.version) return client;
+    }
+  } catch {
+    // A missing or incomplete local build must not serve a different UI.
+  }
+  throw new Error(
+    'Build the local icon client for this version or unset THREADSHELF_LOCAL_ICON_CLIENT.',
+  );
+};
 
 /**
  * True when running from a source checkout rather than an installed package.

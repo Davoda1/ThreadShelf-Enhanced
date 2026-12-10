@@ -2,7 +2,7 @@
 
 ## ThreadShelf Enhanced 1.5.0 — 2026-12-10
 
-- The conversation reader supports responsive columns, rich tables, 2,280 source-verified icon shapes, typed charts and local display controls. Expand long messages and resize the reader while retaining access to the full message, its original Unicode text and code. Icon names with no bundled artwork remain readable.
+- The conversation reader supports responsive columns, rich tables, 2,280 source-verified icon shapes, typed charts and local display controls. Expand long messages and resize the reader while retaining access to the full message, its original Unicode text and code. Icon names with no bundled artwork remain readable. An optional offline extractor reads the supported standalone export viewer. A separate local-client build uses the resulting catalogue, or a recognized existing file, to render all 2,457 shapes. The public source archives retain the verified default set. [Local build instructions](https://github.com/Davoda1/ThreadShelf-Enhanced/blob/v1.5.0/docs/CONVERSATION-DISPLAY.md#optional-complete-icon-catalogue).
 - Archived product and image cards use resources from the same message and preserve card order and carousel placement. Failed images retain a readable fallback and retry control. Existing image-loading preferences and public-address restrictions continue to apply.
 - Preview supported HTML and SVG locally, inspect the original markup and copy or download source. Intermediate chart or layout JSON can be hidden from the display while remaining available in original messages and exports.
 - Bounded first-open rendering tolerates scheduling pauses while retaining its size and complexity limits. Unsupported layouts and code fences remain accessible as source.
