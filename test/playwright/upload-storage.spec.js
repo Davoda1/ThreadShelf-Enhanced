@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { URL } from 'node:url';
 
 const openManager = async (page) => {
   await page.locator('#indexingNavBtn').click();
@@ -35,8 +37,32 @@ test('upload cleanup is a discreet dialog and deletes only confirmed originals, 
   await expect(confirmation).toHaveCount(0);
   await expect(modal).toBeVisible();
   expect(await readFile(join(root, 'exports', 'remove.json'), 'utf8')).toContain('synthetic');
-  await modal.getByRole('button', { name: 'Delete selected files', exact: true }).click();
-  await confirmation.getByRole('button', { name: 'Delete selected files', exact: true }).click();
+  const confirmDeletion = async (label, remainingPaths) => {
+    const endpoint = new URL('/api/uploads/pw_fixture', serverContext.baseUrl).href;
+    const readOriginals = () =>
+      Promise.all(remainingPaths.map((path) => readFile(join(root, path))));
+    const originals = await readOriginals();
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await modal.getByRole('button', { name: label, exact: true }).click();
+      const [response] = await Promise.all([
+        appPage.waitForResponse(
+          (res) => res.request().method() === 'DELETE' && res.url() === endpoint,
+        ),
+        confirmation.getByRole('button', { name: label, exact: true }).click(),
+      ]);
+      const result = await response.json();
+      if (response.status() === 200) return;
+      // Background index recovery briefly owns the same lock as upload cleanup.
+      // Only a refused operation can be reconfirmed after verifying its originals.
+      expect(response.status(), JSON.stringify(result)).toBe(409);
+      expect(result.code).toBe('INDEXING_BUSY');
+      await expect(modal.getByRole('alert')).toHaveText(result.error);
+      expect(await readOriginals()).toEqual(originals);
+      if (attempt < 4) await delay(attempt * 250);
+    }
+    throw new Error('Upload cleanup remained blocked by the indexer after four confirmations');
+  };
+  await confirmDeletion('Delete selected files', ['exports/remove.json', 'keep.png']);
   await expect(row).toHaveCount(0);
   await expect(modal.getByRole('status')).toContainText('Deleted 1 uploaded files.');
   await expect(readFile(join(root, 'exports', 'remove.json'))).rejects.toMatchObject({
@@ -49,10 +75,7 @@ test('upload cleanup is a discreet dialog and deletes only confirmed originals, 
     ).json(),
   ).toEqual(original);
 
-  await modal.getByRole('button', { name: 'Delete all uploaded files', exact: true }).click();
-  await confirmation
-    .getByRole('button', { name: 'Delete all uploaded files', exact: true })
-    .click();
+  await confirmDeletion('Delete all uploaded files', ['keep.png']);
   await expect(modal.locator('p').filter({ hasText: /^No uploaded files\.$/ })).toBeVisible();
   expect(
     await (
