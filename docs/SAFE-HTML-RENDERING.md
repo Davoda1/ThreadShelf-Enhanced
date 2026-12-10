@@ -1,6 +1,6 @@
 # Safe HTML formatting in conversations
 
-ThreadShelf Enhanced 1.4.2 expands the same HTML formatting path for user and assistant
+ThreadShelf Enhanced uses the same inline HTML formatting rules for user and assistant
 bubbles. Original conversation text remains unchanged for copying and exports.
 Inline code, fenced code and escaped HTML are source text.
 
@@ -33,3 +33,6 @@ loader; fenced SVG retains its separate inert image preview.
 The HTML-token formatter reconstructs a deliberately small grammar without
 parsing archived markup into a live DOM. The final DOM sanitizer repeats style
 and attribute checks. This is a formatting subset, not a general HTML/CSS viewer.
+
+For a complete HTML document inside a code block, choose **Render** to open the
+separate sandboxed preview. See [conversation display](CONVERSATION-DISPLAY.md#html-documents).

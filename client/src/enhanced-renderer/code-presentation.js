@@ -5,6 +5,35 @@ import { tr } from './locale.js';
 
 export const MAX_NUMBERED_CODE_LINES = 10_000;
 
+// Marked normalizes Markdown line endings and container indentation. Its code
+// tokens can include the newline that introduces a closing fence, or omit the
+// last newline at EOF. Use the actual token boundaries for copy and display.
+export function codeTokenText(token) {
+  if (typeof token === 'string') return token;
+  const text = token?.text || '', raw = token?.raw || '';
+  if (token?.codeBlockStyle === 'indented' || (!text.endsWith('\n') && !raw.endsWith('\n'))) return text;
+
+  const opening = /^ {0,3}(`{3,}|~{3,})/.exec(raw);
+  const start = raw.indexOf('\n') + 1;
+  if (!opening || !start) return text;
+  let end = raw.length;
+  while (end > start && raw[end - 1] === '\n') end--;
+  const lastLine = raw.lastIndexOf('\n', end - 1) + 1;
+  const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(raw.slice(lastLine, end));
+  const closed = lastLine >= start && closing?.[1].startsWith(opening[1]);
+  const body = raw.slice(start, closed ? Math.max(start, lastLine - 1) : raw.length);
+
+  // The lexer already removed blockquote/list prefixes from raw. It also
+  // adjusts indentation inside an indented fence in text, including tabs.
+  if (!raw.startsWith(' ')) return body;
+  let difference = 0;
+  for (const ch of body) if (ch === '\n') difference++;
+  for (const ch of text) if (ch === '\n') difference--;
+  if (difference === 1) return text + '\n';
+  if (difference === -1 && text.endsWith('\n')) return text.slice(0, -1);
+  return text;
+}
+
 function exceedsLineLimit(source) {
   let lines = 1;
   let offset = source.indexOf('\n');

@@ -95,8 +95,16 @@ See [IMPORT-JOBS.md](IMPORT-JOBS.md) for APIs, limits and recovery semantics.
 
 `src/embedding.ts`
 
-- Loads the local multilingual Xenova embedding model.
-- Produces vectors for chunks and search queries.
+- Loads `Xenova/paraphrase-multilingual-MiniLM-L12-v2` at revision
+  `2c4055b12046f11709e9df2c122e59ffbdc2f900` for both chunks and queries.
+  The q8 model uses a 512-token tokenizer limit, mean pooling and normalized
+  384-dimensional output. Model configuration, tokenizer and weight hashes are
+  recorded in [the cache implementation](../src/embedding-cache.ts).
+- Uses the [externalized Transformers.js build](../vendor/transformers/README.md)
+  `4.3.2+threadshelf.onnx.1.31.1` with ONNX Runtime Node/Web/Common 1.31.1.
+  A matching legacy cache can seed the revision-specific cache after verification.
+  Transient Windows file-access errors inside that cache receive bounded retries.
+  Model files and runtime versions contribute to the embedding identity.
 
 `src/store.ts`
 

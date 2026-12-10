@@ -1,0 +1,70 @@
+.message-content .rich-form {
+  display: grid;
+  gap: .85em;
+  min-width: 0;
+  padding: .9em;
+  margin-block: .75em;
+  border: 1px solid var(--border-color, var(--border, #8886));
+  border-radius: .8em;
+}
+.rich-form header, .rich-form footer, .rich-checklist-line, .rich-score-adjust {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+}
+.rich-form header, .rich-form footer, .rich-checklist-line { justify-content: space-between; flex-wrap: wrap; }
+.rich-form .rich-form-secondary, .rich-form small, .rich-form output.rich-checklist-count { color: var(--text-secondary, inherit); font-size: .88em; }
+.rich-form button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border-color, var(--border, #8888));
+  border-radius: .4em;
+  padding: .25em .55em;
+  font: inherit;
+  font-size: .86em;
+  cursor: pointer;
+}
+.rich-form button:disabled { opacity: .45; cursor: default; }
+.rich-form button:focus-visible, .rich-form input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.rich-form .rich-checklist-row {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: start;
+  column-gap: .65em;
+  padding-block: .28em;
+}
+.rich-checklist-row input { margin: .35em 0 0; }
+.rich-checklist-row input:checked + .rich-checklist-line { color: var(--text-secondary, inherit); }
+.rich-checklist-row .rich-form-detail { grid-column: 2; }
+.rich-progress-checklist .rich-checklist-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rich-progress-checklist .rich-checklist-line,
+.rich-progress-checklist .rich-form-detail { min-width: 0; overflow-wrap: anywhere; }
+.rich-progress-checklist .rich-checklist-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  accent-color: #269b65;
+}
+.rich-checklist-progress::-webkit-progress-bar { background-color: var(--surface-tertiary, var(--border, #8885)); }
+.rich-checklist-progress::-webkit-progress-value { background-color: #269b65; }
+.rich-checklist-progress::-moz-progress-bar { background-color: #269b65; }
+@media (forced-colors: active) {
+  .rich-progress-checklist .rich-checklist-progress { appearance: auto; }
+}
+.rich-form footer { padding-top: .6em; border-top: 1px solid var(--border-color, var(--border, #8886)); }
+.rich-scorecard .rich-form-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; }
+.message-content .rich-scorecard table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: .9em; }
+.rich-scorecard .rich-form-detail { display: block; font-weight: normal; overflow-wrap: anywhere; }
+.rich-scorecard th:first-child { text-align: start; }
+.rich-scorecard th, .rich-scorecard td { padding: .35em .45em; }
+.rich-score-adjust { justify-content: center; gap: .25em; white-space: nowrap; }
+.rich-score-adjust button { padding: .14em .35em; min-width: 1.65em; }
+.rich-score-adjust output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.rich-score-summaries { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6em; }
+.rich-score-summary { display: grid; gap: .2em; background: var(--surface-secondary, var(--surface-alt, #8881)); padding: .6em; border-radius: .5em; }
+.rich-score-summary output { font-size: 1.15em; font-weight: 650; font-variant-numeric: tabular-nums; }
+.rich-score-summary progress { width: 100%; height: .45em; accent-color: var(--accent-color, currentColor); }

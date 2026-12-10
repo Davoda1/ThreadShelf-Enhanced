@@ -4,6 +4,7 @@ import { startApiServer } from '../e2e/helpers.js';
 
 const defaults = {
   jsonVisibility: 'hide-empty',
+  hideIntermediateJson: false,
   jsonAsCode: true,
   codeDownloads: true,
   codeWrap: false,
@@ -19,7 +20,7 @@ const assertPreferences = async (page, expected) => {
   await expect(page.locator('#conversation-display-jsonVisibility')).toHaveValue(
     String(['show-all', 'hide-empty', 'hide-all'].indexOf(expected.jsonVisibility)),
   );
-  for (const key of ['jsonAsCode', 'codeDownloads', 'codeWrap', 'codeLineNumbers'])
+  for (const key of ['hideIntermediateJson', 'jsonAsCode', 'codeDownloads', 'codeWrap', 'codeLineNumbers'])
     await expect(page.locator(`#conversation-display-${key}`)).toHaveAttribute(
       'aria-checked',
       String(expected[key]),
@@ -34,7 +35,7 @@ test('display preferences use the existing switches, support keyboard detents an
     await openServer(page, app);
     const panel = page.locator('.conversation-display-settings');
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole('switch')).toHaveCount(4);
+    await expect(panel.getByRole('switch')).toHaveCount(5);
     await expect(panel.locator('input[type=checkbox]')).toHaveCount(0);
     await assertPreferences(page, defaults);
     const visibility = panel.getByRole('slider', { name: 'Response visibility' });
@@ -48,13 +49,14 @@ test('display preferences use the existing switches, support keyboard detents an
     await page.keyboard.press('End');
     await expect(visibility).toHaveValue('2');
     await expect(visibility).toHaveAttribute('aria-valuetext', 'Hide all');
-    for (const key of ['jsonAsCode', 'codeDownloads', 'codeWrap', 'codeLineNumbers']) {
+    for (const key of ['hideIntermediateJson', 'jsonAsCode', 'codeDownloads', 'codeWrap', 'codeLineNumbers']) {
       const control = page.locator(`#conversation-display-${key}`);
       await control.focus();
       await page.keyboard.press('Space');
     }
     const changed = {
       jsonVisibility: 'hide-all',
+      hideIntermediateJson: true,
       jsonAsCode: false,
       codeDownloads: false,
       codeWrap: true,
@@ -119,6 +121,7 @@ test('malformed and old saved display preferences safely hydrate without coercin
         saved?.jsonVisibility === 'show-all'
           ? {
               jsonVisibility: 'show-all',
+              hideIntermediateJson: false,
               jsonAsCode: false,
               codeDownloads: false,
               codeWrap: true,

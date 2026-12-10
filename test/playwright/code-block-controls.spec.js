@@ -281,3 +281,15 @@ test('Mermaid downloads follow repaired/original source and remain numbered betw
   await page.locator('[data-toggle-svg]').click();
   await expect(page.locator('[data-toggle-svg]')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('a C++ fence preserves source and leaves the reader responsive', async ({ page }) => {
+  test.setTimeout(25_000); // Playwright runs independently of the browser renderer.
+  await openRenderer(page);
+  const source = 'int main() { return 0; }';
+  await render(page, ['```c++', source, '```', '', 'Following paragraph.'].join('\n'));
+  const block = page.locator('pre[data-fence-language="c++"]');
+  await expect(block.locator('code')).toHaveText(source);
+  await expect(page.getByText('Following paragraph.')).toBeVisible();
+  await block.locator('.code-copy-button').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
+});

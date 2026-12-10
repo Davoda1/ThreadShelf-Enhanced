@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync } from 'fs';
 import { rm } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { uploadsPath } from '../paths.js';
+import { previewExports } from '../enhanced-import/preview.js';
 import { listExportFiles } from '../ingest.js';
 import {
   createFolderImportJob,
@@ -144,8 +145,11 @@ router.get('/api/ingest-preview', async (req, res) => {
     return res.status(400).json({ error: 'folderPath too long' });
   }
 
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once('close', cancel);
   try {
-    const files = await listExportFiles(folderPath as string);
+    const files = await listExportFiles(folderPath, controller.signal);
     const existingFiles = collection === 'all' ? [] : await listSourceFilesInCollection(collection);
     const existingPaths = new Set(existingFiles.map(canonicalSourcePath));
     const duplicates = files
@@ -156,10 +160,14 @@ router.get('/api/ingest-preview', async (req, res) => {
       }))
       .filter((file) => existingPaths.has(file.canonicalPath));
 
-    res.json({ collection, files, duplicates });
+    const details = await previewExports(files, controller.signal);
+    if (!controller.signal.aborted) res.json({ collection, files, duplicates, details });
   } catch (e) {
+    if (controller.signal.aborted) return;
     console.error('[/api/ingest-preview]', e);
     res.status(500).json({ error: (e as Error).message });
+  } finally {
+    res.off('close', cancel);
   }
 });
 

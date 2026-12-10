@@ -1,6 +1,23 @@
 // Display-only provider labels. Saved message text and metadata are never translated.
 // Column order: Hungarian, German, French, Japanese, Russian.
 export const providerLocaleRows = Object.freeze({
+  'Archived action': ['Archivált művelet', 'Archivierte Aktion', 'Action archivée', '保存された操作', 'Архивное действие'],
+  'Unavailable': ['Nem érhető el', 'Nicht verfügbar', 'Indisponible', '利用できません', 'Недоступно'],
+  'Unknown icon': ['Ismeretlen ikon', 'Unbekanntes Symbol', 'Icône inconnue', '不明なアイコン', 'Неизвестный значок'],
+  'Archived image group': ['Archivált képcsoport', 'Archivierte Bildgruppe', 'Groupe d’images archivé', '保存された画像グループ', 'Архивная группа изображений'],
+  'Selected image assets were not included in the archive.': ['A kiválasztott képek nem szerepelnek az archívumban.', 'Die ausgewählten Bilder sind im Archiv nicht enthalten.', 'L’archive ne contient pas les images sélectionnées.', '選択した画像はアーカイブに含まれていません。', 'Выбранные изображения не включены в архив.'],
+  'Carousel layout': ['Lapozható képsor', 'Karussellansicht', 'Présentation en carrousel', 'カルーセル表示', 'Карусель'],
+  'Saved image queries': ['Mentett képkeresések', 'Gespeicherte Bildsuchanfragen', 'Recherches d’images enregistrées', '保存された画像検索', 'Сохранённые поисковые запросы изображений'],
+  'Page': ['Oldal', 'Seite', 'Page', 'ページ', 'Страница'],
+  'Saved Page link · content is not available offline': ['Mentett oldalhivatkozás · a tartalom csak online érhető el', 'Gespeicherter Seitenlink · Inhalt offline nicht verfügbar', 'Lien de page enregistré · contenu indisponible hors ligne', '保存されたページリンク · オフラインでは本文を表示できません', 'Ссылка на страницу сохранена · содержимое недоступно офлайн'],
+  'Page content and link are unavailable in this archive.': ['Az archívumban sem az oldal tartalma, sem a hivatkozása nem érhető el.', 'Seiteninhalt und Link sind in diesem Archiv nicht verfügbar.', 'Le contenu de la page et son lien sont indisponibles dans cette archive.', 'このアーカイブにはページの本文もリンクもありません。', 'В этом архиве нет содержимого страницы и ссылки на неё.'],
+  'Archived slider': ['Archivált csúszka', 'Archivierter Schieberegler', 'Curseur archivé', '保存されたスライダー', 'Архивный ползунок'],
+  'This saved widget cannot be updated. Its original content is retained.': ['Ez a mentett vezérlő nem frissíthető. Az eredeti tartalom megmaradt.', 'Dieses gespeicherte Widget lässt sich nicht aktualisieren. Der ursprüngliche Inhalt bleibt erhalten.', 'Ce widget enregistré ne peut pas être actualisé. Son contenu d’origine est conservé.', '保存されたウィジェットを更新できません。元の内容は保持されています。', 'Не удалось обновить сохранённый виджет. Исходное содержимое сохранено.'],
+  'Checked': ['Bejelölve', 'Markiert', 'Coché', 'チェック済み', 'Отмечено'],
+  'Refresh': ['Frissítés', 'Aktualisieren', 'Actualiser', '更新', 'Обновить'],
+  'Decrease score': ['Pontszám csökkentése', 'Punktzahl verringern', 'Diminuer le score', 'スコアを下げる', 'Уменьшить оценку'],
+  'Increase score': ['Pontszám növelése', 'Punktzahl erhöhen', 'Augmenter le score', 'スコアを上げる', 'Увеличить оценку'],
+  'Memory reference': ['Emlékezeti hivatkozás', 'Erinnerungsverweis', 'Référence à la mémoire', 'メモリの参照', 'Ссылка на сохранённое воспоминание'],
   'Source': ['Forrás', 'Quelle', 'Source', '出典', 'Источник'],
   'Sources': ['Források', 'Quellen', 'Sources', '出典', 'Источники'],
   'Image': ['Kép', 'Bild', 'Image', '画像', 'Изображение'],

@@ -7,6 +7,25 @@ release assets are published; local results do not assert hosted CI has passed.
 See [Actions](https://github.com/Davoda1/ThreadShelf-Enhanced/actions) for the exact
 commit/tag status. The [1.3.0 record](ENHANCED_VALIDATION_1.3.0.md) is historical.
 
+## Release 1.5.0 qualification scope
+
+- Exercise message expansion and reflow at desktop and narrow widths, same-message
+  image and product binding, readable failed-image cards, local chart controls,
+  source-preserving copy/export and opt-in document previews.
+- Bound first-open parsing and fenced-code rendering with a separate process
+  deadline so a stalled browser or parser cannot report a passing result.
+- Cover equivalent JSON/HTML representations, HTML-only conversations, media
+  association, preview budgets and retained jobs through the normal importer.
+- Verify stable ONNX packages and inspect the generated Transformers entry points.
+  Run real multilingual retrieval, including against a retained index. Compare
+  model and tokenizer identity, output shape, truncation, pooling and normalization.
+- Discover Reader capabilities on the candidate server, follow all pages of a
+  stable snapshot, and compare the resulting count with its exact total. Retain
+  API, MCP, migration, launcher, public client and platform tests.
+
+Hosted results belong to the commit on the Actions run. Preserve successful
+Linux and Windows evidence with the release qualification record.
+
 ## Release 1.4.2 coverage
 
 The rendering suite adds saved ChatGPT/Grok marker families, exact same-message

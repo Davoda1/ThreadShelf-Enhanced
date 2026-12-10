@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { marked } from 'marked';
+import { codeTokenText } from '../client/src/enhanced-renderer/code-presentation.js';
 import assert from 'node:assert/strict';
 import {
   CODE_LANGUAGE_ALIASES,
@@ -114,5 +116,31 @@ test('unknown and untagged blocks remain text with safe predictable file names',
   }
   for (const index of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '../../bad']) {
     assert.equal(codeDownloadFileName('javascript', index), 'code-block-1.js');
+  }
+});
+
+test('code copy respects the authored fence boundary and Markdown container indentation', () => {
+  const fixtures = [
+    ['```js\n\n```', ''],
+    ['```js\nline\n\n\n```\n', 'line\n\n'],
+    ['  ~~~\n  kept\n    two spaces\n  \n  ~~~~   \n', 'kept\n  two spaces\n'],
+    ['- Sample\n\n  ~~~js\n    nested\n  \n  ~~~', '  nested\n'],
+    ['> ````js\n> ```\n> body\n>\n> ````', '```\nbody\n'],
+    ['```js\nline\n', 'line\n'],
+    ['```js\nline\n\n', 'line\n\n'],
+    ['~~~js\ntext\n```\n', 'text\n```\n'],
+    ['  ~~~js\n  text\n  \n', 'text\n\n'],
+    ['```js\r\nα\r\nβ\r\n\r\n```', 'α\nβ\n'],
+    ['~~~\rtext\r~~~', 'text'],
+    ['    first\n    second', 'first\nsecond'],
+  ];
+  for (const [source, expected] of fixtures) {
+    const tokens = marked.lexer(source);
+    const blocks = [];
+    marked.walkTokens(tokens, token => { if (token.type === 'code') blocks.push(token); });
+    assert.equal(blocks.length, 1, source);
+    const before = {...blocks[0]};
+    assert.equal(codeTokenText(blocks[0]), expected, source);
+    assert.deepEqual(blocks[0], before);
   }
 });

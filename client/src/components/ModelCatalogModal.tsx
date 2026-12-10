@@ -10,7 +10,7 @@ import type {
   CatalogSort,
   HardwareProfile,
 } from '../types';
-import { toast } from '../toast';
+import { toast, useToastStore } from '../toast';
 import { fmtBytes, fmtCount } from '../utils';
 
 interface ModelCatalogModalProps {
@@ -85,6 +85,7 @@ const hardwareSummary = (hardware: HardwareProfile | null): string => {
 
 export function ModelCatalogModal({ open, onClose, onDownloaded }: ModelCatalogModalProps) {
   useI18n();
+  const setToastContainer = useToastStore((s) => s.setToastContainer);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<CatalogSort>('downloads');
   const [models, setModels] = useState<readonly CatalogModelSummary[]>([]);
@@ -414,6 +415,7 @@ export function ModelCatalogModal({ open, onClose, onDownloaded }: ModelCatalogM
           })}
         </div>
 
+        <div className="catalog-notifications" ref={setToastContainer} />
         <div className="modal-foot">
           <button
             className="btn ghost"

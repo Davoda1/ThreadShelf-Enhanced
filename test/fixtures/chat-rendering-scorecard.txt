@@ -1,0 +1,65 @@
+{@body const criteria = [{"name": "Layout", "weight": 2, "detail": "Align the first line."}, {"name": "Contents", "weight": 98, "detail": "Include the complete entry."}]}
+{@body const [scores,setScores] = DIL.useState([[1,0],[0,2]])}
+{@body const total = col => criteria.reduce((s,c,i)=>s+scores[i][col],0)}
+<box border radius="xl" padding={3} gap={3}>
+  <row align="center" justify="between">
+    <text weight="medium">Card comparison</text>
+    <button color="secondary" variant="outline" size="xs" onClick={()=>setScores(criteria.map(()=>[0,0]))}><icon name="rotate-ccw" size="xs"/> Reset</button>
+  </row>
+  <table>
+    <table-row>
+      <table-cell width="54%">
+        <text color="secondary" weight="medium" size="xs">Criterion / Maximum</text>
+      </table-cell>
+      <table-cell align="center">
+        <text weight="medium" size="xs">North</text>
+      </table-cell>
+      <table-cell align="center">
+        <text weight="medium" size="xs">South</text>
+      </table-cell>
+    </table-row>
+    {#each criteria as c,i}
+      <table-row>
+        <table-cell>
+          <box gap="2px">
+            <text weight="medium" size="sm">{c.name} ({c.weight})</text>
+            <caption>{c.detail}</caption>
+          </box>
+        </table-cell>
+        {#each [0,1] as m}
+          <table-cell align="center">
+            <box align="center" gap={1}>
+              <row gap={1} align="center">
+                <button size="xs" variant="outline" color="secondary" uniform disabled={scores[i][m]===0} onClick={()=>setScores(prev=>prev.map((r,k)=>k===i?r.map((v,j)=>j===m?Math.max(0,v-1):v):r))}><icon name="minus" size="xs"/></button>
+                <text weight="medium" tabularNums size="sm">{scores[i][m]}</text>
+                <button size="xs" variant="outline" color="secondary" uniform disabled={scores[i][m]===c.weight} onClick={()=>setScores(prev=>prev.map((r,k)=>k===i?r.map((v,j)=>j===m?Math.min(c.weight,v+1):v):r))}><icon name="plus" size="xs"/></button>
+              </row>
+            </box>
+          </table-cell>
+        {/each}
+      </table-row>
+    {/each}
+  </table>
+  <divider color="subtle"/>
+  <grid columns={2} gap={2}>
+    <grid-item>
+      <box background="surface-secondary" padding={3} radius="lg" gap={1}>
+        <caption>First deck</caption>
+        <title size="2xl" color="default" tabularNums>{total(0)}<text color="tertiary" inline size="sm"> / 100</text></title>
+        <box height="5px" background="border" radius="full" clip>
+          <box background="default" width={`${total(0)}%`} height="100%" radius="full"/>
+        </box>
+      </box>
+    </grid-item>
+    <grid-item>
+      <box background="surface-secondary" padding={3} radius="lg" gap={1}>
+        <caption>Second deck</caption>
+        <title size="2xl" color="default" tabularNums>{total(1)}<text color="tertiary" inline size="sm"> / 100</text></title>
+        <box height="5px" background="border" radius="full" clip>
+          <box background="default" width={`${total(1)}%`} height="100%" radius="full"/>
+        </box>
+      </box>
+    </grid-item>
+  </grid>
+  <button block variant="outline" color="secondary" onClick={()=>GenUI.copy(["Card comparison report","",...criteria.map((c,i)=>`${c.name} (max ${c.weight}): North ${scores[i][0]}, South ${scores[i][1]}`),"",`TOTAL: North ${total(0)}/100 | South ${total(1)}/100`].join("\n"))}><icon name="copy" size="sm"/> Copy scores</button>
+</box>

@@ -3,53 +3,65 @@
   "assets": [
     {
       "path": "client/public/renderer/mathjax-tex-svg.js",
-      "sha256": "0383da4c22a61555f3d99877f939f00012d2583381177302987ab04760cdadf3"
+      "sha256": "d4295dc33744836935c1399feece5159577b34c5c8ffb9f1c6324cd82e03a882"
     },
     {
       "path": "client/public/renderer/mermaid.min.js",
-      "sha256": "6aa187d4ca64f76e17a918c596a986bc823174fa0a9284e0cb4d9141871be514"
+      "sha256": "3aa18056057651781b6a97e37f62f4d9f35258b110b94ffaef79c5b6a6520e8b"
     }
   ],
   "packages": [
+    {
+      "name": "@babel/helpers",
+      "version": "7.29.2"
+    },
+    {
+      "name": "@babel/helpers",
+      "version": "7.29.7"
+    },
     {
       "name": "@braintree/sanitize-url",
       "version": "7.1.2"
     },
     {
       "name": "@chevrotain/cst-dts-gen",
-      "version": "11.1.2"
+      "version": "13.2.0"
     },
     {
       "name": "@chevrotain/gast",
-      "version": "11.1.2"
+      "version": "13.2.0"
     },
     {
       "name": "@chevrotain/regexp-to-ast",
-      "version": "11.1.2"
+      "version": "13.2.0"
     },
     {
       "name": "@chevrotain/utils",
-      "version": "11.1.2"
+      "version": "13.2.0"
     },
     {
       "name": "@iconify/utils",
-      "version": "3.0.2"
+      "version": "3.1.8"
     },
     {
       "name": "@mermaid-js/parser",
-      "version": "1.2.1"
+      "version": "2.0.1"
     },
     {
       "name": "@upsetjs/venn.js",
       "version": "2.0.0"
     },
     {
+      "name": "browser-pack",
+      "version": "6.1.0"
+    },
+    {
       "name": "chevrotain",
-      "version": "11.1.2"
+      "version": "13.2.0"
     },
     {
       "name": "chevrotain-allstar",
-      "version": "0.3.1"
+      "version": "0.5.0"
     },
     {
       "name": "cose-base",
@@ -61,7 +73,7 @@
     },
     {
       "name": "cytoscape",
-      "version": "3.34.0"
+      "version": "3.35.1"
     },
     {
       "name": "cytoscape-cose-bilkent",
@@ -73,7 +85,7 @@
     },
     {
       "name": "d3",
-      "version": "7.9.0"
+      "version": "7.9.2"
     },
     {
       "name": "d3-array",
@@ -81,71 +93,71 @@
     },
     {
       "name": "d3-array",
-      "version": "3.2.4"
+      "version": "3.2.5"
     },
     {
       "name": "d3-axis",
-      "version": "3.0.0"
+      "version": "3.0.1"
     },
     {
       "name": "d3-brush",
-      "version": "3.0.0"
+      "version": "3.0.1"
     },
     {
       "name": "d3-chord",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-color",
-      "version": "3.1.0"
-    },
-    {
-      "name": "d3-contour",
-      "version": "4.0.2"
-    },
-    {
-      "name": "d3-delaunay",
-      "version": "6.0.4"
-    },
-    {
-      "name": "d3-dispatch",
-      "version": "3.0.1"
-    },
-    {
-      "name": "d3-drag",
-      "version": "3.0.0"
-    },
-    {
-      "name": "d3-dsv",
-      "version": "3.0.1"
-    },
-    {
-      "name": "d3-ease",
-      "version": "3.0.1"
-    },
-    {
-      "name": "d3-fetch",
-      "version": "3.0.1"
-    },
-    {
-      "name": "d3-force",
-      "version": "3.0.0"
-    },
-    {
-      "name": "d3-format",
-      "version": "3.1.2"
-    },
-    {
-      "name": "d3-geo",
       "version": "3.1.1"
     },
     {
-      "name": "d3-hierarchy",
+      "name": "d3-contour",
+      "version": "4.0.3"
+    },
+    {
+      "name": "d3-delaunay",
+      "version": "6.0.6"
+    },
+    {
+      "name": "d3-dispatch",
+      "version": "3.0.2"
+    },
+    {
+      "name": "d3-drag",
+      "version": "3.0.1"
+    },
+    {
+      "name": "d3-dsv",
+      "version": "3.0.2"
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.2"
+    },
+    {
+      "name": "d3-fetch",
+      "version": "3.0.2"
+    },
+    {
+      "name": "d3-force",
+      "version": "3.0.1"
+    },
+    {
+      "name": "d3-format",
+      "version": "3.1.3"
+    },
+    {
+      "name": "d3-geo",
       "version": "3.1.2"
     },
     {
+      "name": "d3-hierarchy",
+      "version": "3.1.3"
+    },
+    {
       "name": "d3-interpolate",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-path",
@@ -153,19 +165,19 @@
     },
     {
       "name": "d3-path",
-      "version": "3.1.0"
+      "version": "3.1.1"
     },
     {
       "name": "d3-polygon",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-quadtree",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-random",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-sankey",
@@ -173,15 +185,15 @@
     },
     {
       "name": "d3-scale",
-      "version": "4.0.2"
+      "version": "4.0.3"
     },
     {
       "name": "d3-scale-chromatic",
-      "version": "3.1.0"
+      "version": "3.1.1"
     },
     {
       "name": "d3-selection",
-      "version": "3.0.0"
+      "version": "3.0.1"
     },
     {
       "name": "d3-shape",
@@ -189,27 +201,27 @@
     },
     {
       "name": "d3-shape",
-      "version": "3.2.0"
+      "version": "3.2.1"
     },
     {
       "name": "d3-time",
-      "version": "3.1.0"
+      "version": "3.1.1"
     },
     {
       "name": "d3-time-format",
-      "version": "4.1.0"
+      "version": "4.1.1"
     },
     {
       "name": "d3-timer",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-transition",
-      "version": "3.0.1"
+      "version": "3.0.2"
     },
     {
       "name": "d3-zoom",
-      "version": "3.0.0"
+      "version": "3.0.1"
     },
     {
       "name": "dagre-d3-es",
@@ -217,15 +229,23 @@
     },
     {
       "name": "dayjs",
-      "version": "1.11.21"
+      "version": "1.11.23"
+    },
+    {
+      "name": "delaunator",
+      "version": "5.1.0"
     },
     {
       "name": "dompurify",
-      "version": "3.4.17"
+      "version": "3.5.1"
+    },
+    {
+      "name": "elkjs",
+      "version": "0.12.2"
     },
     {
       "name": "es-toolkit",
-      "version": "1.45.1"
+      "version": "1.53.2"
     },
     {
       "name": "fastdom",
@@ -236,8 +256,16 @@
       "version": "0.0.4"
     },
     {
+      "name": "gl-matrix",
+      "version": "3.4.3"
+    },
+    {
       "name": "hachure-fill",
       "version": "0.5.2"
+    },
+    {
+      "name": "heap",
+      "version": "0.2.7"
     },
     {
       "name": "internmap",
@@ -249,7 +277,7 @@
     },
     {
       "name": "katex",
-      "version": "0.18.10"
+      "version": "0.19.1"
     },
     {
       "name": "khroma",
@@ -257,7 +285,7 @@
     },
     {
       "name": "langium",
-      "version": "4.2.1"
+      "version": "4.4.0"
     },
     {
       "name": "layout-base",
@@ -268,24 +296,28 @@
       "version": "2.0.1"
     },
     {
+      "name": "lodash",
+      "version": "4.18.1"
+    },
+    {
       "name": "lodash-es",
       "version": "4.18.1"
     },
     {
       "name": "marked",
-      "version": "16.3.0"
+      "version": "16.4.2"
     },
     {
       "name": "mathjax",
-      "version": "3.2.1"
+      "version": "3.2.2"
     },
     {
       "name": "mathjax-full",
-      "version": "3.2.1"
+      "version": "3.2.2"
     },
     {
       "name": "mermaid",
-      "version": "11.17.2"
+      "version": "12.4.1"
     },
     {
       "name": "mj-context-menu",
@@ -304,6 +336,10 @@
       "version": "0.2.1"
     },
     {
+      "name": "robust-predicates",
+      "version": "3.0.3"
+    },
+    {
       "name": "roughjs",
       "version": "4.6.6"
     },
@@ -313,23 +349,19 @@
     },
     {
       "name": "stylis",
-      "version": "4.3.6"
+      "version": "4.4.0"
     },
     {
       "name": "ts-dedent",
-      "version": "2.2.0"
-    },
-    {
-      "name": "uuid",
-      "version": "14.0.0"
+      "version": "2.3.0"
     },
     {
       "name": "vscode-jsonrpc",
-      "version": "8.2.0"
+      "version": "9.0.3"
     },
     {
       "name": "vscode-languageserver-protocol",
-      "version": "3.17.5"
+      "version": "3.18.4"
     },
     {
       "name": "vscode-languageserver-textdocument",
@@ -337,11 +369,11 @@
     },
     {
       "name": "vscode-languageserver-types",
-      "version": "3.17.5"
+      "version": "3.18.4"
     },
     {
-      "name": "vscode-uri",
-      "version": "3.1.0"
+      "name": "web-worker",
+      "version": "1.4.1"
     }
   ]
 }

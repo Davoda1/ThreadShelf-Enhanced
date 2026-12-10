@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { t, useI18n } from '../i18n';
 import { useToastStore } from '../toast';
 import { Icons } from '../icons';
@@ -21,12 +23,19 @@ const LABEL_FOR = {
 export function Toaster() {
   useI18n();
   const toasts = useToastStore((s) => s.toasts);
+  const container = useToastStore((s) => s.toastContainer);
   const dismissToast = useToastStore((s) => s.dismissToast);
+
+  const list = useRef<HTMLDivElement>(null);
+  const latestId = toasts[toasts.length - 1]?.id;
+  useLayoutEffect(() => {
+    if (container && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [container, latestId]);
 
   if (toasts.length === 0) return null;
 
-  return (
-    <div className="toaster" role="status" aria-live="polite">
+  const notices = (
+    <div ref={list} className="toaster" role="status" aria-live="polite">
       {toasts.map((item) => (
         <button
           key={item.id}
@@ -49,4 +58,5 @@ export function Toaster() {
       ))}
     </div>
   );
+  return container ? createPortal(notices, container) : notices;
 }

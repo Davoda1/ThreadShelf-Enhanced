@@ -23,6 +23,7 @@ const forbiddenDirectories =
 const forbiddenExtensions =
   /\.(?:zip|7z|tar|gz|gguf|onnx|lance|txn|manifest|db|sqlite3?|sqlite-(?:journal|wal|shm)|pem|key|p12|log)$/i;
 const allowedJson = [
+  /^vendor\/transformers\/(?:build-report|source-lock|package-template)\.json$/,
   /^(?:package|package-lock|tsconfig|tsconfig\.build|vite\.config)\.json$/i,
   /^client\/(?:package|tsconfig)\.json$/i,
   /^client\/src\/enhanced-renderer\/licenses\/dependencies\.json$/,
@@ -54,7 +55,7 @@ for (const rawPath of files) {
   if ((basename === '.env' || basename.startsWith('.env.')) && path !== '.env.example') {
     violations.push(`${path}: populated environment file`);
   }
-  if (forbiddenExtensions.test(path)) {
+  if (forbiddenExtensions.test(path) || (/\.tgz$/i.test(path) && path !== 'vendor/transformers/transformers-4.3.2-onnx-1.31.1.tgz')) {
     violations.push(`${path}: private or generated binary/log extension`);
   }
   if (/\.json$/i.test(path) && !allowedJson.some((pattern) => pattern.test(path))) {

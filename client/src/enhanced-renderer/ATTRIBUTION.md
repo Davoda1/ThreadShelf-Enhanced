@@ -32,15 +32,12 @@ copy/export. Basic mode retains standard formatting and inert HTML formatting
 tags, while equations, diagram source and custom rich components remain source.
 Collapsed messages use bounded previews and offscreen formatting is deferred.
 
-The bundled offline assets in `client/public/renderer` are MathJax 3.2.1
-(Apache-2.0) and Mermaid 11.17.2 (MIT). MathJax remains the verified original
-asset used by the Local Reader. ThreadShelf Enhanced 1.1.0 rebuilds Mermaid from
-its original sources and generated grammar inputs with patched DOMPurify,
-js-yaml, KaTeX and Lodash dependencies. The separate locked build recipe is
-`scripts/rebuild-renderer.py`; exact versions, hashes and nested components are
-recorded in `licenses/`. Their original notices and the Reader license are retained.
-`marked` and `highlight.js` are pinned to the Reader's versions; their notices are
-also retained. The application continues to use the upstream light/dark palette.
+The offline browser assets are MathJax 3.2.2 (Apache-2.0) and Mermaid 12.4.1
+(MIT). The dedicated renderer lock supplies the original MathJax TeX-to-SVG
+distribution and the Mermaid core, with DOMPurify 3.5.1, js-yaml 4.3.2 and
+KaTeX 0.19.1. Run `python3 scripts/rebuild-renderer.py` to reproduce both
+assets. Source records, nested dependency licenses and the ELK source offer are
+in `licenses/`. The application lock pins Marked and highlight.js separately.
 
 Only the observed, bounded rich vocabulary is supported. Unsupported components,
 unsafe HTML/JavaScript, oversized rich data, failed diagrams and failed equations
@@ -72,3 +69,14 @@ explicit source metadata bindings, code controls and server theme tokens. New
 provider interface strings are localized in `provider-locale.js`; archived text
 is never translated. `docs/RENDERING-1.4.2.md` describes the supported protocols
 and inert fallbacks.
+
+Enhanced 1.5.0 adapts the ThreadShelf Local Reader bounded layout grammar,
+responsive tables, chart and form controls, HTML preview model and image-request
+association. The first-open parser admits small, bounded Markdown and native
+records while retaining Enhanced’s native image and link handling. The
+first-party adaptations are by davoda1 under the retained Reader MIT licence.
+The offline icon catalogue uses recorded export-viewer geometry. Its 1,737 Lucide
+routes correspond to 1,535 distinct shapes from Lucide 0.456.0. Geometry for
+743 of the 874 native routes also appears in OpenAI Apps SDK UI 0.2.2. Saved names with
+unavailable native, light or vendor geometry display their original labels. See the [icon sources,
+notices and reproducible comparison](licenses/ICON-SOURCES.md).

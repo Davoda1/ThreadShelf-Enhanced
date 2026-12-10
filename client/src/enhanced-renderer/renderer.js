@@ -4,14 +4,16 @@ import { marked } from 'marked';
 import { highlighter, normalizeCodeLanguage, getCodeLanguageLabel } from './highlight.js';
 import { tr } from './locale.js';
 import { prepareRichMarkdown } from './rich-parser.js';
-import { renderRichHtml } from './rich-renderer.js';
-import { referencesFor } from './rich-context.js';
+import { renderRichHtml, appendSavedMessageReferences, placeBoundRichImages, mountLocalWidgetInteractions } from './rich-renderer.js';
+import { normalizeSavedRasterAssets } from './saved-raster-assets.js';
+import { addHtmlPreview } from './html-preview.js';
+import { referencesFor, createRichContextResolver } from './rich-context.js';
 import { mountChartInteractions } from './rich-chart-interactions.js';
 import { buildMermaidRepairCandidates } from './mermaid-repair.js';
 import { discardMathRecords, protectMathInMarkdown, restoreMathPlaceholders, renderMathPlaceholders } from './math.js';
 import { createImageSlot, safeImageUrl, mountImages, configureImages } from './images.js';
 import { codeDownloadFileName } from './code-downloads.js';
-import { applyCodeBlockPresentation } from './code-presentation.js';
+import { applyCodeBlockPresentation, codeTokenText } from './code-presentation.js';
 import { parseSvgPreview } from './svg-preview.js';
 import { createVeniceCitationExtension } from './venice-citations.js';
 import { createFileCitationExtension } from './file-citations.js';
@@ -42,7 +44,7 @@ function createMarkedRenderer() {
   const defaultLink = renderer.link.bind(renderer);
 
   renderer.code = function code(token) {
-    const text = typeof token === 'string' ? token : token?.text || '';
+    const text = codeTokenText(token);
     const lang = typeof token === 'object' ? token?.lang || '' : '';
     const language = normalizeCodeLanguage(lang);
     return `<pre class="language-${language}" data-language="${escapeHtml(getCodeLanguageLabel(language, lang))}" data-fence-language="${escapeHtml(lang)}"><code class="language-${language}" data-language="${language}">${escapeHtml(text)}</code></pre>\n`;
@@ -272,7 +274,10 @@ function addCodeBlockControls(container, options, signal) {
 
     const controls = document.createElement('span');
     controls.className = 'code-block-actions';
-    if (options.rich) addSvgPreview(pre, code, controls, signal);
+    if (options.rich) {
+      addSvgPreview(pre, code, controls, signal);
+      addHtmlPreview(pre, code, controls, signal);
+    }
     if (options.codeDownloads) controls.append(createDownloadButton());
     controls.append(copyButton);
     titlebar.append(label, controls);
@@ -423,10 +428,69 @@ function updateMermaidVersionToggle(block, visible = Boolean(block?.mermaidRepai
     : tr('Showing original version; click to show repaired');
 }
 
+function replaceDiagramLabels(root) {
+  const boxes = root.querySelectorAll('foreignObject');
+  if (!boxes.length) return;
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const context = document.createElement('canvas').getContext('2d');
+  for (const box of boxes) {
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(key => Number(box.getAttribute(key)));
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+      box.remove();
+      continue;
+    }
+    const label = box.cloneNode(true);
+    for (const node of label.querySelectorAll('style,template')) node.remove();
+    for (const node of label.querySelectorAll('br')) node.replaceWith('\n');
+    for (const node of label.querySelectorAll('p,div,li')) node.append('\n');
+    const paragraphs = label.textContent.split('\n').map(value => value.trim()).filter(Boolean);
+    if (!paragraphs.length) { box.remove(); continue; }
+    const weight = label.querySelector('b,strong') ? 'bold' : 'normal';
+    const size = 16;
+    if (context) context.font = weight + ' ' + size + 'px sans-serif';
+    const measure = value => context ? context.measureText(value).width : value.length * size * 0.55;
+    const lines = [];
+    for (const paragraph of paragraphs) {
+      let line = '';
+      for (const word of paragraph.split(/\s+/)) {
+        const next = line ? line + ' ' + word : word;
+        if (line && measure(next) > width) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      lines.push(line);
+    }
+    const lineHeight = Math.min(size * 1.2, height / lines.length);
+    const fontSize = Math.min(size, lineHeight / 1.2);
+    const text = document.createElementNS(svgNamespace, 'text');
+    text.setAttribute('font-family', 'sans-serif');
+    text.setAttribute('font-size', String(fontSize));
+    text.setAttribute('font-weight', weight);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'central');
+    for (const [index, line] of lines.entries()) {
+      const span = document.createElementNS(svgNamespace, 'tspan');
+      span.setAttribute('x', String(x + width / 2));
+      span.setAttribute('y', String(y + height / 2 + (index - (lines.length - 1) / 2) * lineHeight));
+      if (measure(line) * fontSize / size > width) {
+        span.setAttribute('textLength', String(width));
+        span.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+      span.textContent = line;
+      text.append(span);
+    }
+    box.replaceWith(text);
+  }
+}
+
 function showMermaidSvg(block, svg, mode) {
   const diagram = block.querySelector('.mermaid-diagram');
   if (!diagram) return;
-  diagram.innerHTML = svg;
+  const template = document.createElement('template');
+  template.innerHTML = svg;
+  replaceDiagramLabels(template.content);
+  diagram.replaceChildren(template.content);
   diagram.removeAttribute('aria-busy');
   block.mermaidDisplayMode = mode;
   block.mermaidRenderSource = mode === 'repaired'
@@ -676,14 +740,27 @@ function loadAssets({ math, mermaid }) {
     })().catch(error => { mathAssetsReady = undefined; throw error; });
     required.push(mathAssetsReady);
   }
-  if (mermaid) {
+  // The self-contained showcase embeds the bundled Mermaid runtime up front.
+  if (mermaid && !(typeof window.mermaid?.render === 'function' && typeof window.mermaid?.initialize === 'function')) {
     mermaidAssetsReady ??= loadScript('mermaid.min.js').catch(error => { mermaidAssetsReady = undefined; throw error; });
     required.push(mermaidAssetsReady);
   }
   return Promise.all(required);
 }
 
-export function mountMarkdown(container, text, { metadata, raw, assets = [], rich = true, collection, codeDownloads = true, codeWrap = false, codeLineNumbers = false } = {}) {
+// The keyed thread may retain references that were never copied into a legacy turn.
+// Build the message-ID index lazily and reuse only within this thread instance.
+export function archiveContextFor(raw) {
+  let resolver;
+  const cache = new WeakMap();
+  return turn => {
+    if (!resolver) resolver = createRichContextResolver({raw});
+    if (!cache.has(turn)) cache.set(turn, resolver(turn));
+    return cache.get(turn);
+  };
+}
+
+export function mountMarkdown(container, text, { metadata, raw, archiveContext, assets = [], unavailableAssets = false, imageMode = 'click', resolveImage, rich = true, collection, codeDownloads = true, codeWrap = false, codeLineNumbers = false } = {}) {
   let active = true;
   const mathIds = [];
   const plainMarkdown = value => {
@@ -691,10 +768,19 @@ export function mountMarkdown(container, text, { metadata, raw, assets = [], ric
     mathIds.push(...math.ids);
     return restoreMathPlaceholders(sanitizeRenderedHtml(marked.parse(math.content, { renderer: markedRenderer })), math.ids);
   };
-  const context = { ...(rich ? referencesFor({ metadata, raw }) : {}), assets };
+  const direct = rich ? referencesFor({ metadata, raw, id: raw?.id, author: raw?.author }, { ai: text }) : {};
+  const original = rich && raw && !metadata ? referencesFor(raw) : {};
+  const context = { assets };
+  // Keep each group bound to one message. Prefer exact archived identities;
+  // normalized-only turns can still supply their own metadata and Pages.
+  for (const family of ['references', 'pages', 'grokCards', 'products', 'imageGroups', 'sourceList']) {
+    const archived = archiveContext?.[family];
+    context[family] = archived && Object.keys(archived).length ? archived :
+      direct[family] && Object.keys(direct[family]).length ? direct[family] : original[family];
+  }
   try {
     if (rich) {
-      const prepared = prepareRichMarkdown(text);
+      const prepared = prepareRichMarkdown(text, { preserveRejected: true });
       container.innerHTML = prepared.literalOnly
         ? `<pre class="rich-original-source">${escapeHtml(text)}</pre>`
         : renderRichHtml(plainMarkdown(prepared.content), prepared.records, { renderMarkdown: plainMarkdown, t: tr, context });
@@ -714,23 +800,59 @@ export function mountMarkdown(container, text, { metadata, raw, assets = [], ric
     discardMathRecords(mathIds);
     container.textContent = text;
   }
+  // Rich query binding is restricted to unique, validated copies of archived
+  // pixels. Explicit URL attachments continue to use the existing server proxy.
+  const candidates = Array.isArray(assets) ? assets.slice(0, 256) : [];
+  const dataAssets = candidates.filter(asset => typeof asset?.url === 'string' && /^data:/i.test(asset.url));
+  const saved = normalizeSavedRasterAssets(dataAssets);
+  const urls = candidates.filter(asset => typeof asset?.url === 'string' && !/^data:/i.test(asset.url) && safeImageUrl(asset.url));
+  const available = [...saved.images, ...urls];
+  const makeImage = asset => createImageSlot(document, {
+    url: asset.url, label: asset.label || asset.source || tr('Saved attachment'),
+  });
   for (const marker of container.querySelectorAll('.archived-image-source')) {
-    const asset = assets.find(item => item.source === marker.dataset.imageSource && safeImageUrl(item.url));
+    const matches = available.filter(item => item.source === marker.dataset.imageSource);
+    const hasExactSource = matches.length && matches.every(item => item.url === matches[0].url);
+    const asset = hasExactSource ? matches[0] : undefined;
     marker.replaceWith(createImageSlot(document, { url: asset?.url || marker.dataset.imageUrl, label: marker.dataset.imageLabel || asset?.label }));
+  }
+  if (rich && assets.length <= 64) {
+    // An external or unsupported candidate can make a saved query ambiguous,
+    // even when exactly one local raster passed the image decoder.
+    const bound = saved.images.map(image => {
+      const query = image.query && !candidates.some(
+        asset => asset?.query && ((asset.query === image.query) !== (asset.url === image.url)),
+      ) ? image.query : undefined;
+      const refs = image.refs?.filter(ref => !candidates.some(
+        asset => asset && asset.url !== image.url && (asset.ref === ref || asset.ref_id === ref),
+      ));
+      return {...image, query, refs};
+    });
+    placeBoundRichImages(container, bound, makeImage);
+  }
+  if (rich) {
+    appendSavedMessageReferences(container, context, asset => createImageSlot(container.ownerDocument, {
+      url: asset.contentUrl || asset.thumbnailUrl,
+      label: asset.title || tr('Saved image'),
+    }), tr);
   }
   const referencedUrls = new Set([...container.querySelectorAll('[data-image-url]')].map(node => node.dataset.imageUrl));
   const attachments = document.createElement('div');
   attachments.className = 'archived-image-attachments';
   attachments.setAttribute('aria-label', tr('Saved image attachments'));
-  for (const asset of assets.slice(0, 256)) {
-    const url = safeImageUrl(asset.url);
-    if (!url || referencedUrls.has(url)) continue;
-    referencedUrls.add(url);
-    attachments.append(createImageSlot(document, { url, label: asset.label || asset.source || tr('Saved attachment') }));
+  for (const asset of available) {
+    if (referencedUrls.has(asset.url)) continue;
+    referencedUrls.add(asset.url);
+    attachments.append(makeImage(asset));
+  }
+  if (saved.unavailable || unavailableAssets) {
+    const missing = document.createElement('span');
+    missing.textContent = tr('Image unavailable');
+    attachments.append(missing);
   }
   if (attachments.childNodes.length) container.append(attachments);
   for (const table of container.querySelectorAll('table')) {
-    if (table.closest('.rich-chart')) continue;
+    if (table.closest('.rich-chart, .rich-table-scroll')) continue;
     const viewport = document.createElement('div');
     viewport.className = 'markdown-table-scroll'; viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region'); viewport.setAttribute('aria-label', tr('Scrollable table'));
@@ -745,8 +867,11 @@ export function mountMarkdown(container, text, { metadata, raw, assets = [], ric
   const blocks = rich ? upgradeMermaidBlocks(container, options) : [];
   addCodeBlockControls(container, options, controller.signal);
   const renderer = new MermaidRenderer();
+  const disposeWidgets = rich ? mountLocalWidgetInteractions(container, {
+    renderMarkdown: plainMarkdown, t: tr, copyText: copyTextToClipboard, context,
+  }) : () => {};
   const disposeCharts = rich ? mountChartInteractions(container) : () => {};
-  const disposeImages = mountImages(container, { collection });
+  const disposeImages = mountImages(container, { mode: imageMode, collection, resolveImage });
   const downloads = new Map();
   container.addEventListener('click', async event => {
     const button = event.target.closest?.('.code-action-button');
@@ -802,7 +927,7 @@ export function mountMarkdown(container, text, { metadata, raw, assets = [], ric
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   return () => {
     active = false; renderer.renderGeneration = -1;
-    controller.abort(); themeObserver.disconnect(); disposeCharts(); disposeImages();
+    controller.abort(); themeObserver.disconnect(); disposeWidgets(); disposeCharts(); disposeImages();
     for (const [href, timer] of downloads) {
       window.clearTimeout(timer);
       URL.revokeObjectURL(href);

@@ -102,3 +102,7 @@ __pycache__/
 # Public, reviewed speech manifests and synthetic benchmark.
 !tts/cpu/*-manifest.json
 !docs/benchmarks/search-1.4.0-synthetic-100k.json
+
+!vendor/transformers/build-report.json
+!vendor/transformers/source-lock.json
+!vendor/transformers/package-template.json

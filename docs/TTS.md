@@ -5,6 +5,11 @@ it never downloads models automatically. In **Settings → Text-to-Speech**, rev
 **Download local voices** to install Pocket, Kokoro, or both on the server. The
 source package contains the service and installer, not model weights or runtimes.
 
+Local voices are managed under **Providers & voices**. The optional Python
+runtime has its own platform-specific wheels, sizes and checksums, separate from
+the Node/Web ONNX packages used for archive search. Review the [pinned speech
+asset manifest](../tts/cpu/assets-manifest.json) for the applicable wheel.
+
 The download review resolves the exact platform, hashes, sizes, engine revisions,
 licenses and a conservative free-space estimate. The server downloads missing
 files into `.threadshelf/tts/assets/downloads`, verifies SHA-256 and size, expands

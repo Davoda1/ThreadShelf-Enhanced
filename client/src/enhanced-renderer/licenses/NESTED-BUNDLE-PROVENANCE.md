@@ -1,20 +1,69 @@
-# Nested bundle provenance
+# Nested renderer provenance and corresponding source
 
-ThreadShelf Enhanced 1.1.0 ships a reproducible rebuild of **Mermaid 11.17.2**.
-See [the build recipe and checksums](BUNDLED-ASSET-PROVENANCE.md). Its generated
-metafile identifies nonzero package contributions to the output; additional
-components already bundled inside upstream inputs are documented below.
+The esbuild recipe counts installed modules with nonzero contributions and scans
+published source maps from each retained Mermaid and @mermaid-js/parser module.
+Their pnpm paths identify additional FastDom, Langium, Chevrotain and Language
+Server Protocol code. The recipe fingerprints Mermaid's embedded js-yaml 4.3.2
+module and checks its map before resolving its two named exports from the
+separately locked js-yaml 4.3.2. The browser build has no external imports.
 
-## Mermaid parser
+Each prebuilt input audited below has a SHA-256 assertion in the build. The
+registry archives, retained license texts and final asset hashes are listed in
+[build and source records](BUNDLED-ASSET-PROVENANCE.md).
 
-The parser is rebuilt from **@mermaid-js/parser 1.2.1** original source-map
-contents, including generated Langium grammars. It is not copied as a prebuilt
-chunk. The original generated grammar logic is preserved while the build resolves
-Lodash imports to **lodash-es 4.18.1**. The old nested 4.17.23 copy is absent.
-The standalone build lock supplies the exact dependency resolution; only packages
-with retained output are listed in `dependencies.json`. Some files within
-Langium and Chevrotain are eliminated by tree shaking, which does not remove the
-license obligations for their retained code.
+## D3
+
+D3's ESM distribution contains bundled dependencies. The release source locks
+identify internmap 2.0.3 in d3-array, and delaunator 5.1.0 and robust-predicates
+3.0.3 in d3-delaunay. A source map from a separate build traces emitted code to
+these input files, including the triangulation module's initializers. The
+dependency versions describe the included sources across tree shaking.
+
+[d3-array release lock](https://github.com/d3/d3-array/blob/24c015e4d894ee44af6cf6a2cc9e300b1885b0d9/pnpm-lock.yaml) ·
+[d3-delaunay release lock](https://github.com/d3/d3-delaunay/blob/ab2aeceb50cd446034d310151319217ea18ce2ef/pnpm-lock.yaml)
+
+## Cytoscape
+
+Cytoscape 3.35.1 ships its own ESM build. Its source, retained module contents
+and release lock identify gl-matrix 3.4.3, heap 0.2.7, Lodash 4.18.1 and Babel
+helpers 7.29.2. Embedded source notices for the Thenable by Ralf S.
+Engelschall, Bézier easing by Gaëtan Renaudeau and spring physics adapted from
+Framer.js by Koen Bok remain in the final JavaScript. Their MIT terms are
+retained alongside the original Cytoscape license.
+
+[Cytoscape source and lock](https://github.com/cytoscape/cytoscape.js/tree/d954c71a97d9104a04145a0060fbe36d85d24a78)
+
+## ELK layout engine
+
+Mermaid uses the packaged JavaScript layout worker in elkjs 0.12.2. Its
+Browserify prelude, web-worker browser shim and Babel helpers are identified
+by the upstream lock. The intact npm input is bound to the build by SHA-256
+`f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c`.
+The corresponding source for the distributed EPL components is available at
+the following links. The original ELK release notes identify ELK 0.12.2 as
+the Java implementation for this JavaScript release. The wrapper, generated
+worker, readable worker, build recipes and exact Java sources are available
+for download. ThreadShelf bundles these components with esbuild.
+
+- [elkjs wrapper and build source at release commit 4ef2a1d](https://github.com/kieler/elkjs/archive/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d.tar.gz)
+- [Eclipse Layout Kernel source at release commit cd287dc](https://github.com/eclipse-elk/elk/archive/cd287dc28adc79628ebaaee93d4e47b9e54f4622.tar.gz)
+- [elkjs 0.12.2 release](https://github.com/kieler/elkjs/releases/tag/0.12.2) · [Gradle build](https://github.com/kieler/elkjs/blob/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d/build.gradle) · [wrapper lock](https://github.com/kieler/elkjs/blob/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d/package-lock.json)
+- [Original ELK notices](elk-dependencies/ELK-NOTICE.md) · [EPL-2.0](elk-dependencies/EPL-2.0.md) · [EPL-1.0](elk-dependencies/EPL-1.0.txt) · [GWT notices](elk-dependencies/GWT-COPYING.txt) · [Guava license](elk-dependencies/Guava-COPYING.txt)
+
+The readable upstream worker contains ELK, EMF, GWT JRE emulation, Guava and
+Xtext classes. The corresponding Java source archives available from Maven Central
+are listed below. They were checked against the exact runtime module coordinates
+in the elkjs Gradle build. [Retained source headers](elk-dependencies/Java-NOTICES.txt)
+preserve upstream authorship and license declarations.
+
+| Runtime source | Version | Source archive SHA-256 |
+| --- | --- | --- |
+| [guava](https://repo.maven.apache.org/maven2/com/google/guava/guava/31.1-jre/guava-31.1-jre-sources.jar) | 31.1-jre | `8ab1853cdaf936ec88be80c17302b7c20abafbd4f54d4fb54d7011c529e3a44a` |
+| [guava-gwt](https://repo.maven.apache.org/maven2/com/google/guava/guava-gwt/31.1-jre/guava-gwt-31.1-jre-sources.jar) | 31.1-jre | `d7e52f41ac6ea010787b5b3c8db7ffb54375d8d0c39c98c2badc9c38de7bf14b` |
+| [gwt-user](https://repo.maven.apache.org/maven2/org/gwtproject/gwt-user/2.13.0/gwt-user-2.13.0-sources.jar) | 2.13.0 | `3d306a865b59ece234e0e4acbb56f39ad14b4e79feec84d53caa3259bd7b1984` |
+| [emf-ecore](https://repo.maven.apache.org/maven2/com/genmymodel/emf/gwt/emf-ecore/2.12.4/emf-ecore-2.12.4-sources.jar) | 2.12.4 | `dd3b8c1c3bd0a27c1fbba908bcf0ff21a999148da4e68b3546bcde1dbce7b13a` |
+| [emf-common](https://repo.maven.apache.org/maven2/com/genmymodel/emf/gwt/emf-common/2.12.4/emf-common-2.12.4-sources.jar) | 2.12.4 | `8dfc4e97ca8eee5474927e2b0c5f3bdbd9a52dcd5dff8c0b433b1e938b843bbe` |
+| [org.eclipse.xtext.xbase.lib](https://repo.maven.apache.org/maven2/org/eclipse/xtext/org.eclipse.xtext.xbase.lib/2.36.0/org.eclipse.xtext.xbase.lib-2.36.0-sources.jar) | 2.36.0 | `5e06e3cfc74663d11e0debe4cce88e1134d00eba8122b90712fccbb3a5f6754a` |
 
 ## Rough.js
 
@@ -58,19 +107,14 @@ Source package:
 
 ## KaTeX
 
-The new build imports `katex/dist/katex.mjs` from official **katex 0.18.10**,
-replacing 0.16.47. Its module SHA-256 is
-`694a531495903e374957e9a9c904a402e2f413762635df486c4cf6163320d1aa`.
-The complete KaTeX license is retained. Its CLI dependency Commander is not
-imported by the browser module and is not identified as bundled here.
-
-Source package: <https://registry.npmjs.org/katex/-/katex-0.18.10.tgz>.
+The locked KaTeX 0.19.1 module has SHA-256
+`5f0c3749f8b28ce1a63b68de34d3950bb4aa1a9e0130865e4b09ecc9a250c8b7`.
+KaTeX attributes its string escaping and hyphenation to React under Apache-2.0.
+The [original React license](React-Apache-2.0.txt) accompanies the MIT KaTeX
+license in the bundled notices.
 
 ## MathJax
 
-The unchanged MathJax 3.2.1 `tex-svg.js` bundle includes speech-rule-engine 4.0.6
-and mj-context-menu 0.6.1. Exact upstream release-lock evidence, source notices
-and full license terms are recorded in
-[BUNDLED-ASSET-PROVENANCE.md](BUNDLED-ASSET-PROVENANCE.md).
-`mhchemparser` is an optional autoload; `xmldom-sre`, `wicked-good-xpath` and
-Commander belong to external Node fallbacks, not the embedded browser runtime.
+The official MathJax 3.2.2 TeX/SVG bundle includes speech-rule-engine 4.0.6
+and mj-context-menu 0.6.1. The source lock and original browser bundle agree
+with [the recorded release sources](BUNDLED-ASSET-PROVENANCE.md).

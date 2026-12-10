@@ -1,8 +1,8 @@
 # ThreadShelf Enhanced: project-local runtime; administrator rights not required.
 [CmdletBinding()]
 param(
-    [string]$NodeVersion = '26.13.0',
-    [string]$NpmVersion = '12.2.1',
+    [string]$NodeVersion = '26.15.0',
+    [string]$NpmVersion = '12.2.3',
     [switch]$Start,
     [switch]$RuntimeOnly
 )
@@ -71,6 +71,8 @@ try {
     if ($RuntimeOnly) { Write-Host "Runtime ready: $Runtime"; return }
     if (-not (Test-Path 'package-lock.json')) { throw 'Run from the unpacked source release.' }
     if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'Created .env; review HOST, PORT and ALLOWED_HOSTS.' }
+    & $Node scripts/check-runtime-lock.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Stable runtime verification failed.' }
     & $Npm ci --include=dev --no-audit --no-fund
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
     & $Npm run build

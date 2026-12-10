@@ -1,4 +1,4 @@
-// Image controllers and six placeholder designs adapted from ThreadShelf Local Reader 4.0.0 R5 (MIT).
+// Image controllers and six placeholder designs adapted from ThreadShelf Local Reader (MIT).
 // See ATTRIBUTION.md. Network loads are routed through the local server in this port.
 import { createMissingImagePlaceholder } from './rich-renderer.js';
 
@@ -183,7 +183,7 @@ function controllerFor(wrapper) {
   const fallback = wrapper.querySelector('.reader-image-fallback');
   const paragraph = wrapper.closest('p');
   const proseBeside = paragraph && [...paragraph.childNodes].some(node => node !== wrapper && (node.nodeType === 3 ? node.textContent.trim() : node.textContent.trim() || node.querySelector?.('.reader-markdown-image')));
-  const compact = wrapper.dataset.declaredImageDesign === 'compact' || (wrapper.dataset.declaredImageDesign !== 'wide' && Boolean(wrapper.closest('td,th,.rich-row') || proseBeside));
+  const compact = wrapper.dataset.declaredImageDesign === 'compact' || (wrapper.dataset.declaredImageDesign !== 'wide' && Boolean(wrapper.closest('td,th,.rich-row,.rich-saved-image-frame') || proseBeside));
   wrapper.dataset.imageDesign = compact ? 'compact' : 'wide';
   if (!source) {
     const label = fallback.querySelector('.reader-image-failure-label,.rich-offline-label')?.textContent || fallback.getAttribute('aria-label');

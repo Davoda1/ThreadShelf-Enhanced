@@ -2,7 +2,7 @@ import { StableLabel } from './StableLabel';
 import { ReadAloud } from '../tts/ReadAloud';
 import { speechSource, TtsScope } from '../tts/runtime';
 import { t, useI18n, formatNumber } from '../i18n';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ThreadTurn, RoleFilters } from '../types';
 import { Icons } from '../icons';
@@ -14,8 +14,6 @@ import {
   compactModel,
   fmtDate,
   copyText,
-  queryHighlightRegex,
-  splitHighlightedText,
   buildThreadMarkdown,
   slugify,
   downloadFile,
@@ -26,7 +24,9 @@ import { Markdown } from './Markdown';
 import { ThreadContinuation } from './ThreadContinuation';
 import { useCollectionLock } from '../import-jobs';
 import { useUIStore } from '../store';
-import { formatJsonResponse, shouldHideJsonResponse } from '../json-response.js';
+import { shouldHideJsonResponse } from '../json-response.js';
+import { createReasoningReader, intermediateJsonTurnPositions } from '../intermediate-json.js';
+import { archiveContextFor } from '../enhanced-renderer/renderer.js';
 
 const THREADSHELF_CHAT_PREFIX = 'threadshelf://chat/';
 
@@ -66,18 +66,6 @@ function CopyBtn({ text }: { readonly text: string }) {
   );
 }
 
-function Highlighted({ text, q }: { readonly text: string; readonly q: string }) {
-  const regex = queryHighlightRegex(q);
-  if (!regex) return <>{text}</>;
-  return (
-    <>
-      {splitHighlightedText(text, q).map((p, i) =>
-        regex.test(p) ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>,
-      )}
-    </>
-  );
-}
-
 function getTurnRole(turn: ThreadTurn): 'user' | 'thinking' | 'ai' {
   if (turn.user !== undefined) return 'user';
   if (turn.thinking !== undefined) return 'thinking';
@@ -103,12 +91,23 @@ export function ThreadReader({
 }: ThreadReaderProps) {
   useI18n();
   const jsonVisibility = useUIStore((state) => state.conversationDisplay.jsonVisibility);
-  const jsonAsCode = useUIStore((state) => state.conversationDisplay.jsonAsCode);
+  const hideIntermediateJson = useUIStore(
+    (state) => state.conversationDisplay.hideIntermediateJson,
+  );
   const [resolvedCollection, setResolvedCollection] = useState(collection);
   const collectionLock = useCollectionLock(resolvedCollection);
   const [originalIdentity, setOriginalIdentity] = useState<unknown>(undefined);
   const [originalConversation, setOriginalConversation] = useState<unknown>(undefined);
   const [turns, setTurns] = useState<ThreadTurn[] | null>(null);
+  const resolveContext = useMemo(
+    () => archiveContextFor(originalConversation),
+    [originalConversation],
+  );
+  const readReasoning = useMemo(() => createReasoningReader(originalConversation), [originalConversation]);
+  const intermediate = useMemo(
+    () => intermediateJsonTurnPositions(turns || [], hideIntermediateJson),
+    [turns, hideIntermediateJson],
+  );
   const [createdInThreadShelf, setCreatedInThreadShelf] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState<RoleFilters>({ user: true, thinking: false, ai: true });
@@ -156,12 +155,12 @@ export function ThreadReader({
   useEffect(() => {
     if (!turns || matchIdx == null) return undefined;
     const matchedTurn = turns[Number(matchIdx)];
-    if (!matchedTurn || getTurnRole(matchedTurn) !== 'thinking') return undefined;
+    if (!matchedTurn || (getTurnRole(matchedTurn) !== 'thinking' && readReasoning(matchedTurn) === null)) return undefined;
     const id = window.setTimeout(() => {
       setVisible((v) => (v.thinking ? v : { ...v, thinking: true }));
     }, 0);
     return () => window.clearTimeout(id);
-  }, [turns, matchIdx]);
+  }, [turns, matchIdx, readReasoning]);
 
   useEffect(() => {
     if (matchedRef.current && innerRef.current) {
@@ -184,8 +183,10 @@ export function ThreadReader({
     const matchedTurn = matchIdx == null ? undefined : turns?.[matchIdx];
     if (
       matchedTurn &&
+      !matchedTurn.unavailableAssets &&
       !matchedTurn.assets?.length &&
-      shouldHideJsonResponse(getTurnText(matchedTurn), getTurnRole(matchedTurn), jsonVisibility)
+      (intermediate.has(Number(matchIdx)) ||
+        shouldHideJsonResponse(getTurnText(matchedTurn), getTurnRole(matchedTurn), jsonVisibility))
     ) {
       toast.info(t('The matched response is hidden by your conversation display settings.'));
       return;
@@ -196,7 +197,7 @@ export function ThreadReader({
         behavior: 'smooth',
       });
     }
-  }, [turns, matchIdx, jsonVisibility]);
+  }, [turns, matchIdx, jsonVisibility, intermediate]);
 
   const copyThread = useCallback(() => {
     if (!turns) return;
@@ -223,7 +224,7 @@ export function ThreadReader({
   const conversationStats = turns
     ? turns.reduce(
         (acc, turn) => {
-          const text = getTurnText(turn);
+          const text = readReasoning(turn) ?? getTurnText(turn);
           acc.chars += text.length;
           acc.words += text.trim() ? text.trim().split(/\s+/).length : 0;
           return acc;
@@ -480,16 +481,23 @@ export function ThreadReader({
 
           <div className="thread-body">
             {turns.map((turn, i) => {
-              const role = getTurnRole(turn);
-              const text = getTurnText(turn);
+              const sourceRole = getTurnRole(turn);
+              const nativeReasoning = readReasoning(turn);
+              const role = nativeReasoning === null ? sourceRole : 'thinking';
+              const originalText = getTurnText(turn);
+              const text = nativeReasoning ?? originalText;
               const isMatch = matchIdx != null && i === Number(matchIdx);
-              const jsonMatch = isMatch && jsonAsCode && formatJsonResponse(text, role) !== null;
               const isReasoning = role === 'thinking';
               const isLong = text.length > COLLAPSE_AT;
               const isLongOpen = expanded.has(i) || isMatch;
 
               if (!showThreadShelfTurns && turn.createdInThreadShelf) return null;
-              if (!turn.assets?.length && shouldHideJsonResponse(text, role, jsonVisibility))
+              if (
+                intermediate.has(i) ||
+                (!turn.unavailableAssets &&
+                  !turn.assets?.length &&
+                  shouldHideJsonResponse(originalText, sourceRole, jsonVisibility))
+              )
                 return null;
               if (!visible[role] && !isReasoning) return null;
 
@@ -514,7 +522,10 @@ export function ThreadReader({
                         role="thinking"
                         metadata={turn.metadata}
                         raw={turn.raw}
+                        turn={turn}
+                        resolveContext={resolveContext}
                         assets={turn.assets}
+                        unavailableAssets={turn.unavailableAssets}
                         collection={resolvedCollection}
                         eager
                       />
@@ -569,7 +580,7 @@ export function ThreadReader({
                       {isMatch ? (
                         <span className="match-pill">{t('● match')}</span>
                       ) : (
-                        <CopyBtn text={text} />
+                        <CopyBtn text={originalText} />
                       )}
                       <ReadAloud
                         text={text}
@@ -584,7 +595,7 @@ export function ThreadReader({
                           title={t('Search for similar passages')}
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSimilar(text);
+                            onSimilar(originalText);
                           }}
                         >
                           {' '}
@@ -593,22 +604,20 @@ export function ThreadReader({
                       )}
                     </div>
                     <div className="turn-body" data-collapsed={isLong && !isLongOpen}>
-                      {isMatch && !jsonMatch ? (
-                        // The search match keeps raw text so hits can be highlighted.
-                        <Highlighted text={text} q={query} />
-                      ) : (
-                        <Markdown
-                          text={text}
-                          role={role}
-                          metadata={turn.metadata}
-                          raw={turn.raw}
-                          assets={turn.assets}
-                          collection={resolvedCollection}
-                          collapsed={isLong && !isLongOpen}
-                          eager={isMatch}
-                          codeHighlightQuery={jsonMatch ? query : undefined}
-                        />
-                      )}
+                      <Markdown
+                        text={text}
+                        role={role}
+                        metadata={turn.metadata}
+                        raw={turn.raw}
+                        turn={turn}
+                        resolveContext={resolveContext}
+                        assets={turn.assets}
+                        unavailableAssets={turn.unavailableAssets}
+                        collection={resolvedCollection}
+                        collapsed={isLong && !isLongOpen}
+                        eager={isMatch}
+                        highlightQuery={isMatch ? query : undefined}
+                      />
                     </div>
                     {isLong && (
                       <button className="show-more" onClick={() => toggleExpand(i)}>

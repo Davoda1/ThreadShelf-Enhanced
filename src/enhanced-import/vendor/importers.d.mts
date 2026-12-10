@@ -17,6 +17,7 @@ export interface ImportProgress {
   totalBytes?: number;
 }
 export interface NativeOptions {
+  preview?: { maxEntries: number; reserveExpanded: (bytes: number) => boolean };
   signal?: AbortSignal;
   limits?: Partial<typeof IMPORT_LIMITS>;
   onProgress?: (event: ImportProgress) => void;

@@ -10,6 +10,55 @@ export const translations: Readonly<
 > = {
   ...release140Translations,
   ...release141Translations,
+  'Contains unreadable entries': {
+    hu: 'Olvashatatlan elemeket tartalmaz',
+    de: 'Enthält unlesbare Einträge',
+    ja: '読み取れない項目があります',
+    fr: 'Contient des entrées illisibles',
+    ru: 'Есть нечитаемые записи',
+  },
+  'Invalid export': {
+    hu: 'Érvénytelen export',
+    de: 'Ungültiger Export',
+    ja: '無効なエクスポート',
+    fr: 'Export invalide',
+    ru: 'Некорректный экспорт',
+  },
+  'Unsupported export': {
+    hu: 'Nem támogatott export',
+    de: 'Nicht unterstützter Export',
+    ja: '未対応のエクスポート',
+    fr: 'Export non pris en charge',
+    ru: 'Неподдерживаемый экспорт',
+  },
+  'No readable conversations': {
+    hu: 'Nincs olvasható beszélgetés',
+    de: 'Keine lesbaren Unterhaltungen',
+    ja: '読み取れる会話はありません',
+    fr: 'Aucune conversation lisible',
+    ru: 'Нет доступных для чтения бесед',
+  },
+  'Checked during import': {
+    hu: 'Ellenőrzés importáláskor',
+    de: 'Prüfung beim Import',
+    ja: 'インポート時に確認',
+    fr: 'Vérification lors de l’importation',
+    ru: 'Проверка при импорте',
+  },
+  "Hide intermediate JSON-only AI responses": {
+    "hu": "Köztes, csak JSON-t tartalmazó AI-válaszok elrejtése",
+    "de": "Zwischenantworten der KI aus reinem JSON ausblenden",
+    "fr": "Masquer les réponses IA intermédiaires composées uniquement de JSON",
+    "ja": "途中のJSONのみのAI応答を非表示",
+    "ru": "Скрывать промежуточные ответы ИИ, содержащие только JSON"
+  },
+  "Hide a complete JSON-only AI message when another AI response follows before the next user message. Final JSON responses, explicit code examples and archived data stay unchanged.": {
+    "hu": "A teljes JSON-ból álló AI-üzenet elrejtése, ha a következő felhasználói üzenet előtt újabb AI-válasz követi. A végső JSON-válaszok, kódpéldák és az archivált adatok változatlanok.",
+    "de": "Eine vollständige JSON-Nachricht ausblenden, wenn vor der nächsten Nutzernachricht eine weitere KI-Antwort folgt. Abschließende JSON-Antworten, Codebeispiele und archivierte Daten bleiben unverändert.",
+    "fr": "Masquer un message IA entièrement JSON si une autre réponse IA le suit avant le prochain message utilisateur. Les réponses JSON finales, les exemples de code et les données archivées restent inchangés.",
+    "ja": "次のユーザーメッセージまでに別のAI応答がある場合、JSONのみのメッセージ全体を非表示にします。最後のJSON応答、明示的なコード例、保存データは変更しません。",
+    "ru": "Скрывать сообщение только с JSON, если до следующего сообщения пользователя идёт другой ответ ИИ. Последний ответ с JSON, примеры кода и сохранённые данные остаются без изменений."
+  },
   ...speech140Translations,
   ...speechControls140Translations,
   'Search…': {

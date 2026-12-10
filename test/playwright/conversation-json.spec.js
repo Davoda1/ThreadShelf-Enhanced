@@ -211,3 +211,49 @@ test('JSON visibility never discards a response carrying a useful image attachme
     await app.stop();
   }
 });
+
+test('intermediate hiding uses full current-branch turns and preserves original navigation, count and export', async ({ page }) => {
+  const app = await startApiServer({ prefix: 'json-intermediate-json-' });
+  try {
+    await prepare(page, 'show-all', { hideIntermediateJson: true });
+    await page.goto(app.baseUrl + threadPath + '&matchIdx=2&q=found');
+    await expect(page.locator('.thread-body > .turn .turn-idx')).toHaveText(['#0', '#3']);
+    await page.getByRole('button', { name: 'Jump to match', exact: true }).click();
+    await expect(page.getByText('The matched response is hidden by your conversation display settings.')).toBeVisible();
+    await page.getByRole('button', { name: 'Copy matched turn', exact: true }).click();
+    expect(await page.evaluate(() => window.__jsonCopied)).toBe(useful);
+    const waiting = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export .json', exact: true }).click();
+    const exported = JSON.parse(await readFile(await (await waiting).path(), 'utf8'));
+    expect(exported.turns).toEqual(turns);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('matched rich content resolves citations from the same stored source message and retains source copy', async ({ page }) => {
+  const app = await startApiServer({ prefix: 'matched-rich-json-' });
+  const source = '<box><title>Archived topic</title></box>\n\nSee citeturn0search0.';
+  const stored = (id, url) => ({ message: { id, author: { role: 'assistant' }, metadata: {
+    content_references: [{ type: 'webpage', ref_id: 'turn0search0', title: id, url }],
+  } } });
+  try {
+    await prepare(page, 'show-all');
+    await page.route('**/api/thread?**', route => route.fulfill({ json: {
+      sourceFile: '/synthetic/json.json', collection: 'demo', createdInThreadShelf: false,
+      turns: [{ ai: source, source_message_id: 'message-a', source_node_id: 'first' },
+        { ai: source, source_message_id: 'message-b', source_node_id: 'second' }],
+      raw: { mapping: { first: stored('message-a', 'https://example.org/first'),
+        second: stored('message-b', 'https://example.org/second') } },
+    } }));
+    await page.goto(app.baseUrl + threadPath + '&matchIdx=1&q=Archived');
+    const matched = page.locator('.turn[data-matched=true]');
+    await expect(matched.locator('.rich-title mark')).toHaveText('Archived');
+    await expect(matched.locator('a[href="https://example.org/second"]')).toHaveCount(1);
+    await expect(matched.locator('a[href="https://example.org/first"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Copy matched turn', exact: true }).click();
+    expect(await page.evaluate(() => window.__jsonCopied)).toBe(source);
+  } finally {
+    await app.stop();
+  }
+});

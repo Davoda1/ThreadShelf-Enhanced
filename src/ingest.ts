@@ -104,9 +104,12 @@ const chooseExportFiles = (entries: DirEntry[]): string[] => {
   return [...byKey.values()].map((entry) => entry.fullPath);
 };
 
-export const listExportFiles = async (folderPath: string): Promise<string[]> => {
+export const listExportFiles = async (
+  folderPath: string,
+  signal?: AbortSignal,
+): Promise<string[]> => {
   const resolved = resolve(folderPath);
-  const entries = await collectExportEntries(resolved);
+  const entries = await collectExportEntries(resolved, signal);
   return chooseExportFiles(entries);
 };
 

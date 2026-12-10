@@ -809,3 +809,174 @@ test('corrupt optional ZIP images remain placeholders while valid conversation J
   assert.equal(result.conversations[0].turns.at(-1).assets?.length ?? 0, 0);
   assert.match(result.conversations[0].turns.at(-1).ai, /Image attachment/);
 });
+
+test('official same-directory ZIP representations prefer JSON by native identity and retain independent records', async (t) => {
+  const directory = await temp(t);
+  const html = (...records) => '<script>const jsonData = ' + JSON.stringify(records) + ';</script>';
+  const bytes = await archive([
+    ['export/chat.html', html(chat('second'), chat('first'), chat('html-only'))],
+    ['other/chat.html', html(chat('first'))],
+    ['export/conversations_001.json', [chat('second')]],
+    ['export/conversations-000.json', [chat('first')]],
+    [
+      'export/project.json',
+      { uuid: 'project', chat_messages: [{ sender: 'human', text: 'Project message' }] },
+    ],
+  ]);
+  const filename = await write(directory, 'mixed.zip', bytes);
+  const result = await importEnhancedFile(filename);
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(
+    result.conversations
+      .map((c) => [c.raw.id ?? c.raw.uuid, c.sourceFile.slice(filename.length + 1)])
+      .sort(),
+    [
+      ['first', 'export/conversations-000.json'],
+      ['first', 'other/chat.html'],
+      ['html-only', 'export/chat.html'],
+      ['second', 'export/conversations_001.json'],
+      ['project', 'export/project.json'],
+    ].sort(),
+  );
+  assert.deepEqual(await readFile(filename), bytes);
+});
+
+test('same-directory HTML fallback protects other providers and preserves the authoritative native JSON on a damaged HTML companion', async (t) => {
+  const directory = await temp(t);
+  const html = '<script>const jsonData=' + JSON.stringify([chat('from-html')]) + ';</script>';
+  const bytes = await archive([
+    [
+      'claude/conversations.json',
+      [{ uuid: 'claude', chat_messages: [{ sender: 'human', text: 'Example' }] }],
+    ],
+    ['claude/chat.html', html],
+    ['empty/conversations.json', []],
+    ['empty/chat.html', html],
+    ['openai/conversations.json', [chat('from-json')]],
+    ['openai/chat.html', '<script>const jsonData = [{</script>'],
+  ]);
+  const file = await write(directory, 'mixed-representations.zip', bytes);
+  const { conversations, diagnostics, warnings } = await importEnhancedFile(file);
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(
+    conversations.map((c) => c.key).sort(),
+    [
+      'claude%2Fconversations.json::anthropic:claude',
+      'claude%2Fchat.html::openai:from-html',
+      'empty%2Fchat.html::openai:from-html',
+      'openai%2Fconversations.json::openai:from-json',
+    ].sort(),
+  );
+  assert.ok(
+    warnings.some((w) => w.sourceFile.endsWith('!openai/chat.html') && w.code === 'warning'),
+  );
+});
+
+test('malformed preferred JSON is reported even when its ZIP contains readable HTML', async (t) => {
+  const directory = await temp(t);
+  const file = await write(
+    directory,
+    'broken.zip',
+    await archive([
+      ['chat.html', '<script>var jsonData = ' + JSON.stringify([chat()]) + ';</script>'],
+      ['conversations.json', '[invalid'],
+    ]),
+  );
+  const result = await importEnhancedFile(file);
+  assert.ok(result.diagnostics.some((message) => message.includes('conversations.json')));
+});
+
+test('AI Studio resolves only explicit, unambiguous raster Drive IDs on the same turn', async (t) => {
+  const directory = await temp(t);
+  const input = {
+    chunkedPrompt: {
+      chunks: [
+        { role: 'user', text: 'Keep exact text 🐈', driveImage: { id: 'media_2-A' } },
+        { role: 'model', text: 'No attachment here', metadata: { id: 'media_2-A' } },
+        { role: 'user', text: 'Ambiguous image', driveImage: { id: 'ambiguous' } },
+        { role: 'model', text: 'Different stem', driveImage: { id: 'prefix' } },
+        {
+          role: 'user',
+          text: 'Preserve existing filename and distinct equal-content assets',
+          driveImage: { id: 'media_2-A', file_name: 'media_2-A.png' },
+          attachment: { filename: 'second-image.png' },
+        },
+      ],
+    },
+  };
+  const file = await write(
+    directory,
+    'studio.zip',
+    await archive([
+      ['Google AI Studio/example', input],
+      ['images/media_2-A.png', png],
+      ['images/prefix.v2.png', png],
+      ['images/second-image.png', png],
+      ['a/ambiguous.png', png],
+      ['b/ambiguous.png', png],
+    ]),
+  );
+  const { conversations, diagnostics } = await importEnhancedFile(file);
+  assert.deepEqual(diagnostics, []);
+  const conversation = conversations[0];
+  assert.deepEqual(conversation.raw, input);
+  assert.equal(conversation.turns[0].user, input.chunkedPrompt.chunks[0].text);
+  assert.equal(conversation.turns[0].assets[0].url, pngDataUrl);
+  assert.equal(conversation.turns[0].assets[0].source, 'media_2-A');
+  assert.ok(conversation.turns.slice(1, 4).every((turn) => !turn.assets?.length));
+  assert.deepEqual(conversation.turns[4].assets.map((a) => a.source).sort(), [
+    'media_2-A.png',
+    'second-image.png',
+  ]);
+});
+
+test('folder preview reports safe parsed metadata and defers expensive or multipart inputs', async (t) => {
+  const { previewExports } = await import('../src/enhanced-import/preview.js');
+  const directory = await temp(t);
+  const html = '<script>const jsonData=' + JSON.stringify([chat()]) + ';</script>';
+  const files = await Promise.all([
+    write(
+      directory,
+      'source.zip',
+      await archive([
+        ['chat.html', html],
+        ['conversations.json', [chat()]],
+      ]),
+    ),
+    write(directory, 'broken.json', '{unclosed'),
+    write(directory, 'other.json', { unsupported: true }),
+    write(directory, 'private-provider.json', {
+      provider: 'untrusted-source-label',
+      turns: [{ user: 'private sample prompt' }],
+    }),
+    write(directory, 'large.json', Buffer.alloc(2 * 1024 ** 2 + 1)),
+    write(directory, 'backup.zip', await archive([['manifest.json', { backupVersion: 4 }]])),
+    write(
+      directory,
+      'partial.zip',
+      await archive([
+        ['good.json', [chat()]],
+        ['bad.json', '{invalid'],
+      ]),
+    ),
+  ]);
+  const rows = await previewExports(files, new AbortController().signal);
+  assert.deepEqual(
+    rows.map((row) => row.status),
+    ['parsed', 'invalid', 'unsupported', 'parsed', 'deferred', 'deferred', 'partial'],
+  );
+  assert.deepEqual(rows[0], {
+    sourceFile: files[0],
+    providers: ['openai'],
+    conversations: 1,
+    status: 'parsed',
+  });
+  assert.deepEqual(rows[3].providers, ['other']);
+  assert.doesNotMatch(
+    JSON.stringify(rows),
+    /untrusted-source-label|private sample prompt|Synthetic Unicode/,
+  );
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(previewExports(files, controller.signal), { name: 'AbortError' });
+});

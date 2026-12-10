@@ -14,7 +14,12 @@ const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (Objec
 function keys(value, allowed) { if (!plain(value)) fail('schema'); for (const k of Object.keys(value)) if (!allowed.includes(k)) fail('unsupported'); }
 function text(value, optional = true) { if (value === undefined && optional) return undefined; if (typeof value !== 'string' || value.length > CHART_LIMITS.string) fail('data'); return value; }
 function num(value) { if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > CHART_LIMITS.magnitude) fail('data'); return value; }
-function list(value, max, min = 1) { if (!Array.isArray(value) || value.length < min || value.length > max) fail('limit'); return value; }
+function list(value, max, min = 1) {
+  if (!Array.isArray(value)) fail('schema');
+  if (value.length < min) fail('data');
+  if (value.length > max) fail('limit');
+  return value;
+}
 // Inspect descriptors before reading properties: even a non-literal object passed
 // by a future caller cannot trigger a getter while validating or falling back.
 function snapshot(input) {
@@ -72,21 +77,45 @@ function exported(input, family) {
   const pie = ['pie', 'doughnut'].includes(input.chartType), scatter = input.chartType === 'scatter';
   // In this evidenced bar contract vertically arranged categories mean
   // horizontally extending bars; other layout values remain unsupported.
-  const allowed = ['chartType', 'meta', 'series', 'data', 'valueSuffix', ...(pie ? ['nameKey', 'valueKey'] : ['xKey', 'yAxisMin', 'yAxisMax'])];
+  const allowed = ['chartType', 'meta', 'series', 'data', 'valueSuffix', ...(pie ? ['nameKey', 'valueKey'] : ['xKey', 'xAxisLabel', 'yAxisMin', 'yAxisMax'])];
   if (input.chartType === 'bar') allowed.push('layout');
+  if (input.chartType === 'line') allowed.push('xAxisScale');
   keys(input, allowed);
+  if (own(input, 'xAxisScale') && input.xAxisScale !== 'linear') fail('unsupported');
   if (own(input, 'layout') && input.layout !== 'vertical') fail('unsupported');
   const out = {schema: OWN_SCHEMA, version: 1, type: input.chartType, series: [], yAxis: {}, xAxis: {}};
   if (!scatter) out.categories = [];
+  if (input.xAxisScale === 'linear') out.xValues = [];
   if (input.meta !== undefined) { keys(input.meta, ['title', 'description', 'footer']); for (const k of ['title', 'description', 'footer']) if (own(input.meta, k)) out[k] = text(input.meta[k], false); }
   const inheritedSuffix = own(input, 'valueSuffix') ? text(input.valueSuffix, false) : undefined;
   const categoryKey = text(pie ? input.nameKey : input.xKey, false);
   if (!categoryKey || BAD_KEYS.has(categoryKey)) fail('data');
   if (scatter) out.xAxis.label = categoryKey;
   else out.categoryLabel = categoryKey;
-  const allSeries = list(input.series, pie ? 1 : CHART_LIMITS.series);
+  if (own(input, 'xAxisLabel')) {
+    out.xAxis.label = text(input.xAxisLabel, false);
+    if (!scatter) out.categoryLabel = out.xAxis.label;
+  }
+  // A native circular chart may name its one value column directly, without
+  // a series array. Adapt that explicit column into the local geometry model;
+  // do not invent a label, unit, suffix, percentage or a numerical value.
+  const allSeries = pie && !own(input, 'series')
+    ? [{dataKey: text(input.valueKey, false)}]
+    : list(input.series, pie ? 1 : CHART_LIMITS.series);
+  const seriesFields = ['dataKey', 'label', 'valueFormat', 'valueSuffix', 'unit'];
+  if (!pie) seriesFields.push('axisLabel');
+  if (input.chartType === 'bar') seriesFields.push('stack');
   out.series = allSeries.map(s => {
-    const normalized = {...seriesInfo(s, ['dataKey', 'label', 'valueFormat', 'valueSuffix', 'unit']), dataKey: text(s.dataKey, false), ...(scatter ? {points: []} : {values: []})};
+    const normalized = {...seriesInfo(s, seriesFields), dataKey: text(s.dataKey, false), ...(scatter ? {points: []} : {values: []})};
+    if (own(s, 'axisLabel')) {
+      const label = text(s.axisLabel, false);
+      if (own(out.yAxis, 'label') && out.yAxis.label !== label) fail('unsupported');
+      out.yAxis.label = label;
+    }
+    if (own(s, 'stack')) {
+      normalized.stack = text(s.stack, false);
+      if (!normalized.stack) fail('unsupported');
+    }
     // An explicit empty suffix/unit is deliberate and must not be overwritten.
     if (inheritedSuffix !== undefined && !own(normalized, 'valueSuffix') && !own(normalized, 'unit')) normalized.valueSuffix = inheritedSuffix;
     return normalized;
@@ -103,7 +132,11 @@ function exported(input, family) {
       const x = num(row[categoryKey]);
       for (const s of out.series) s.points.push({x, y: num(row[s.dataKey])});
     } else {
-      out.categories.push(text(row[categoryKey], false));
+      if (out.xValues) {
+        const x = num(row[categoryKey]);
+        out.xValues.push(x);
+        out.categories.push(exactChartValue(x));
+      } else out.categories.push(text(row[categoryKey], false));
       for (const s of out.series) s.values.push(num(row[s.dataKey]));
     }
   }
@@ -145,6 +178,28 @@ export function chartDomain(values, requested = {}, zero = false) {
   if (!(max > min) || !Number.isFinite(max - min)) fail('bounds');
   return {min, max};
 }
+// Stack identifiers apply within each categorical row. Positive and negative
+// contributions accumulate independently on the common value axis.
+function barGroups(chart) {
+  const groups = new Map();
+  chart.series.forEach((series, index) => {
+    // An unstacked series is its own group, even when a stack has the same name.
+    const key = series.stack ?? index;
+    const suffix = exactChartValue(0, series, chart.yAxis).slice(1);
+    if (!groups.has(key)) groups.set(key, {series: [], suffix, bins: chart.categories.map(() => ({low: 0, high: 0, segments: []}))});
+    const group = groups.get(key);
+    if (group.suffix !== suffix) fail('unsupported');
+    group.series.push(index);
+    series.values.forEach((value, i) => {
+      const bin = group.bins[i];
+      const side = value < 0 ? 'low' : 'high';
+      const start = bin[side];
+      bin[side] += value;
+      bin.segments.push([start, bin[side]]);
+    });
+  });
+  return [...groups.values()];
+}
 function validateDomains(c) {
   const suffixes = c.series.map(s => exactChartValue(0, s, c.yAxis).slice(1));
   // A common axis must not borrow one series' suffix when units differ.
@@ -154,8 +209,12 @@ function validateDomains(c) {
     if (c.series[0].values.some(v => v < 0) || !c.series[0].values.some(v => v > 0)) fail('data');
     return;
   }
-  const values = c.series.flatMap(s => c.type === 'scatter' ? s.points.map(p => p.y) : s.values);
+  if (c.type === 'bar') c.barGroups = barGroups(c);
+  const values = c.barGroups
+    ? c.barGroups.flatMap(group => group.bins.flatMap(bin => [bin.low, bin.high]))
+    : c.series.flatMap(s => c.type === 'scatter' ? s.points.map(p => p.y) : s.values);
   c.yDomain = chartDomain(values, c.yAxis, ['bar', 'area'].includes(c.type));
+  if (c.xValues) c.xDomain = chartDomain(c.xValues, c.xAxis);
   if (c.type === 'scatter') c.xDomain = chartDomain(c.series.flatMap(s => s.points.map(p => p.x)), c.xAxis);
 }
 /** Never mutates input. Unknown schemas return a passive data snapshot. */
@@ -245,53 +304,90 @@ function cartesian(doc, c, t) {
   const slot = (horizontal ? ph : pw) / Math.max(1, count);
   const guide = svgEl(doc, 'line', {class: 'rich-chart-crosshair', y1: top, y2: top + ph, 'aria-hidden': 'true', visibility: 'hidden'});
   svg.append(guide);
+  const numericX = value => left + pw * ((value - c.xDomain.min) / (c.xDomain.max - c.xDomain.min));
+  if (c.xDomain) {
+    for (const value of ticks(c.xDomain)) label(doc, svg, numericX(value), top + ph + 22, tickText(value, c.xAxis));
+  }
   if (c.type === 'scatter') {
-    const xd = c.xDomain, xp = v => left + pw * ((v - xd.min) / (xd.max - xd.min));
-    for (const v of ticks(xd)) label(doc, svg, xp(v), top + ph + 22, tickText(v, c.xAxis));
     c.series.forEach((s, si) => s.points.forEach((p, pi) => {
-      const x = coord(xp(p.x)), py = coord(y(p.y));
+      const x = coord(numericX(p.x)), py = coord(y(p.y));
       const heading = p.label || seriesName(s, si, t);
       const rows = [{label: c.xAxis.label || tr(t, 'richChartX'), value: exactChartValue(p.x, {unit: c.xAxis.unit}), color: si % 8}, {label: `${seriesName(s, si, t)} · ${c.yAxis.label || tr(t, 'richChartY')}`, value: exactChartValue(p.y, s, c.yAxis), color: si % 8}];
       const mark = pointShape(doc, svg, 'circle', {cx: x, cy: py, r: 5, 'data-series-index': si, 'data-point-index': pi}, `${heading} — ${rows.map(r => `${r.label}: ${r.value}`).join('; ')}`, si);
       registerItem(items, mark, [mark], {heading, rows, x, y: py, guide: true});
     }));
   } else {
-    c.categories.forEach((category, i) => label(doc, svg, horizontal ? left - 12 : left + slot * (i + 0.5), horizontal ? top + slot * (i + 0.5) + 4 : top + ph + 24, category, horizontal ? 'end' : 'middle'));
-    const categoryMarks = c.categories.map(() => []), hits = [];
-    c.series.forEach((s, si) => {
-      const points = s.values.map((value, i) => [left + slot * (i + 0.5), y(value)]);
-      if (c.type === 'line' || c.type === 'area') {
+    if (!c.xDomain) c.categories.forEach((category, i) => label(doc, svg, horizontal ? left - 12 : left + slot * (i + 0.5), horizontal ? top + slot * (i + 0.5) + 4 : top + ph + 24, category, horizontal ? 'end' : 'middle'));
+    if (c.barGroups) {
+      const band = slot * .72 / c.barGroups.length;
+      const project = horizontal ? xValue : y;
+      const hits = [];
+      c.barGroups.forEach((group, gi) => group.bins.forEach((bin, i) => {
+        const start = (horizontal ? top : left) + slot * (i + .14) + gi * band;
+        const marks = [], rows = [];
+        const barRect = (lo, hi) => {
+          const a = project(lo), b = project(hi);
+          return horizontal
+            ? {x: coord(Math.min(a, b)), y: coord(start), width: coord(Math.abs(b - a)), height: coord(band * .9)}
+            : {x: coord(start), y: coord(Math.min(a, b)), width: coord(band * .9), height: coord(Math.abs(b - a))};
+        };
+        group.series.forEach((si, j) => {
+          const s = c.series[si], value = s.values[i];
+          const description = `${c.categories[i]} — ${seriesName(s, si, t)}: ${exactChartValue(value, s, c.yAxis)}`;
+          marks.push(pointShape(doc, svg, 'rect', {...barRect(...bin.segments[j]), 'data-category-index': i, 'data-series-index': si}, description, si));
+          rows.push(row(c, s, si, value, t));
+          if (group.series.length === 1 && count * c.series.length <= 24) {
+            label(doc, svg, horizontal ? left + pw + 12 : start + band * .45, horizontal ? start + band * .65 : y(value) + (value < 0 ? 18 : -7), exactChartValue(value, s, c.yAxis), horizontal ? 'start' : 'middle', 'rich-chart-value');
+          }
+        });
+        const attrs = barRect(bin.low, bin.high);
+        // Grow only the interaction region for small values, never the data marks.
+        const dimension = horizontal ? 'width' : 'height', position = horizontal ? 'x' : 'y';
+        const midpoint = attrs[position] + attrs[dimension] / 2;
+        attrs[dimension] = Math.max(12, attrs[dimension]);
+        attrs[position] = midpoint - attrs[dimension] / 2;
+        const hit = svgEl(doc, 'rect', {...attrs, class: 'rich-chart-hit'});
+        registerItem(items, hit, marks, {heading: c.categories[i], rows, x: coord(horizontal ? midpoint : start + band * .45), y: coord(horizontal ? start + band * .45 : midpoint)});
+        hits.push(hit);
+      }));
+      svg.append(...hits);
+    } else {
+      const centers = c.categories.map((_, i) => c.xValues ? numericX(c.xValues[i]) : left + slot * (i + .5));
+      // Midpoints between adjacent screen positions partition the hover bands.
+      // Keep the original order for polylines, exact rows and keyboard navigation.
+      const sorted = [...new Set(centers)].sort((a, b) => a - b);
+      const bands = new Map(sorted.map((center, i) => [center, [
+        i > 0 ? (sorted[i - 1] + center) / 2 : left,
+        i + 1 < sorted.length ? (center + sorted[i + 1]) / 2 : left + pw,
+      ]]));
+      const categoryMarks = c.categories.map(() => []);
+      c.series.forEach((s, si) => {
+        const points = s.values.map((value, i) => [centers[i], y(value)]);
         if (c.type === 'area') svg.append(svgEl(doc, 'path', {d: `M ${coord(points[0][0])} ${coord(y(0))} L ${points.map(p => p.map(coord).join(' ')).join(' L ')} L ${coord(points.at(-1)[0])} ${coord(y(0))} Z`, class: `rich-chart-area rich-chart-color-${si}`}));
         svg.append(svgEl(doc, 'polyline', {points: points.map(p => p.map(coord).join(',')).join(' '), class: `rich-chart-line rich-chart-color-${si}`}));
-      }
-      s.values.forEach((value, i) => {
-        const description = `${c.categories[i]} — ${seriesName(s, si, t)}: ${exactChartValue(value, s, c.yAxis)}`;
-        if (c.type === 'bar') {
-          const band = slot * .72 / c.series.length, start = (horizontal ? top : left) + slot * (i + .14) + si * band;
-          const a = horizontal ? xValue(0) : y(0), b = horizontal ? xValue(value) : y(value);
-          const attrs = horizontal ? {x: coord(Math.min(a, b)), y: coord(start), width: coord(Math.abs(b - a)), height: coord(band * .9)} : {x: coord(start), y: coord(Math.min(a, b)), width: coord(band * .9), height: coord(Math.abs(b - a))};
-          const mark = pointShape(doc, svg, 'rect', {...attrs, 'data-category-index': i, 'data-series-index': si}, description, si);
-          // The transparent hit target alone grows at zero; the source-value bar keeps its true zero geometry.
-          const hit = svgEl(doc, 'rect', {...attrs, x: attrs.x - (horizontal ? Math.max(0, (12 - attrs.width) / 2) : 0), y: attrs.y - (horizontal ? 0 : Math.max(0, (12 - attrs.height) / 2)), width: horizontal ? Math.max(12, attrs.width) : attrs.width, height: horizontal ? attrs.height : Math.max(12, attrs.height), class: 'rich-chart-hit'});
-          registerItem(items, hit, [mark], {heading: c.categories[i], rows: [row(c, s, si, value, t)], x: coord(horizontal ? (a + b) / 2 : start + band * .45), y: coord(horizontal ? start + band * .45 : (a + b) / 2)});
-          mark.setAttribute('data-chart-item', hit.getAttribute('data-chart-item')); hits.push(hit);
-          if (count * c.series.length <= 24) label(doc, svg, horizontal ? left + pw + 12 : start + band * .45, horizontal ? start + band * .65 : b + (value < 0 ? 18 : -7), exactChartValue(value, s, c.yAxis), horizontal ? 'start' : 'middle', 'rich-chart-value');
-        } else categoryMarks[i].push(pointShape(doc, svg, 'circle', {cx: coord(points[i][0]), cy: coord(points[i][1]), r: 4, 'data-category-index': i, 'data-series-index': si}, description, si));
+        points.forEach(([x, py], i) => {
+          const description = `${c.categories[i]} — ${seriesName(s, si, t)}: ${exactChartValue(s.values[i], s, c.yAxis)}`;
+          categoryMarks[i].push(pointShape(doc, svg, 'circle', {cx: coord(x), cy: coord(py), r: 4, 'data-category-index': i, 'data-series-index': si}, description, si));
+        });
       });
-    });
-    if (c.type === 'line' || c.type === 'area') c.categories.forEach((category, i) => {
-      const hit = svgEl(doc, 'rect', {x: coord(left + slot * i), y: top - 6, width: coord(slot), height: ph + 12, class: 'rich-chart-hit'});
-      registerItem(items, hit, categoryMarks[i], {heading: category, rows: c.series.map((s, si) => row(c, s, si, s.values[i], t)), x: coord(left + slot * (i + .5)), y: coord(top + ph / 2), guide: true}); hits.push(hit);
-    });
-    svg.append(...hits);
+      c.categories.forEach((category, i) => {
+        const [lo, hi] = bands.get(centers[i]);
+        const hit = svgEl(doc, 'rect', {x: coord(lo), y: top - 6, width: coord(hi - lo), height: ph + 12, class: 'rich-chart-hit'});
+        registerItem(items, hit, categoryMarks[i], {heading: category, rows: c.series.map((s, si) => row(c, s, si, s.values[i], t)), x: coord(centers[i]), y: coord(top + ph / 2), guide: true});
+        svg.append(hit);
+      });
+    }
   }
   if (c.yAxis.label) label(doc, svg, horizontal ? left + pw / 2 : left, horizontal ? height - 6 : 17, c.yAxis.label, horizontal ? 'middle' : 'start');
   if (c.xAxis.label || c.categoryLabel) label(doc, svg, horizontal ? left - 12 : left + pw / 2, horizontal ? 17 : height - 14, c.xAxis.label || c.categoryLabel, horizontal ? 'end' : 'middle');
   return {svg, items};
 }
 function circular(doc, c, t) {
-  const svg = chartSvg(doc, c, t, 640, 300), items = [];
-  const s = c.series[0], total = s.values.reduce((a, b) => a + b, 0), cx = 320, cy = 150, r = 120, inner = c.type === 'doughnut' || c.circularPresentation === 'ring' ? 68 : 0;
+  // Circular geometry has no axes that need the wide Cartesian view box.
+  // Keep the ring readable inside a comparison card instead of scaling a
+  // mostly empty 640px canvas down with its parent.
+  const svg = chartSvg(doc, c, t, 360, 300), items = [];
+  const s = c.series[0], total = s.values.reduce((a, b) => a + b, 0), cx = 180, cy = 150, r = 120, inner = c.type === 'doughnut' || c.circularPresentation === 'ring' ? 68 : 0;
   let angle = -Math.PI / 2;
   s.values.forEach((value, i) => {
     const part = total > 0 ? value / total : 0, end = angle + Math.PI * 2 * part, middle = angle + Math.PI * part;

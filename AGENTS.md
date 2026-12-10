@@ -219,7 +219,7 @@ stored thread -> generation registry -> llama.cpp (local) OR OpenRouter (externa
   embed or acquire the manual collection registry lock while holding the thread
   lock. Sidecars under the database's `.threadshelf-locks` directory and beside
   the collection registry must not be unlinked while any writer may use them.
-  All processes sharing a writable store must use 1.4.0 to participate in the
+  All processes sharing a writable store must use the same release to participate in the
   current job reservations and publication protocol. Copy the whole stopped
   database, including sidecars, and never downgrade a 1.3.0-written store.
 - Rename updates only the title column; appends build turns from the current row
@@ -397,9 +397,9 @@ Linux and Windows CI, including dependency security checks, before creating a re
 with the two source archives and one consolidated `SHA256SUM.txt`. Keep previously
 published version tags and assets intact; 1.3.0 is a separate release.
 Only its release job has repository write permission. The protected `master`
-branch requires a pull request and passing checks. A tagged candidate may run
-validation while its PR is pending, but publication must verify that the tagged
-commit is an ancestor of `master`. Preserve these gates and automatic branch cleanup.
+branch requires a pull request and passing checks. Create release tags after
+protected integration and verify that the tagged commit is an ancestor of
+`master`. Preserve these gates and automatic branch cleanup.
 
 Run `python3 test/source-release.test.py` for packaging regressions (`python` on
 Windows). CI runs these on both platforms as well as auditing the actual
@@ -442,13 +442,13 @@ conventions.
 
 ## Enhanced fork conventions
 
-ThreadShelf Enhanced 1.4.2 is based on upstream v1.3.0, with Node 24+ required
+ThreadShelf Enhanced 1.5.0 is based on upstream v1.3.0, with Node 24+ required
 for lossless JSON numeric tokens. Distribution is source ZIP/TAR.GZ only. The
 package is private. The source release workflow validates tagged source through
 reusable CI before publishing the source archives and consolidated checksums;
 it never publishes to npm.
 Use setup-threadshelf.sh (Linux) or setup-threadshelf.ps1 (Windows) to install a
-checksum-verified, project-local Node 26.13.0 LTS runtime and npm 12.2.1. Existing
+checksum-verified, project-local Node 26.15.0 LTS runtime and npm 12.2.3. Existing
 .env files are preserved. Version overrides are --node-version / --npm-version
 (PowerShell: -NodeVersion / -NpmVersion); npm compatibility is enforced.
 The root package's allowScripts entries are pinned to reviewed dependency

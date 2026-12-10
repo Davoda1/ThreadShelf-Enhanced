@@ -1,4 +1,4 @@
-// Reader image lifecycle adapted from ThreadShelf Local Reader 4.0.0 R5 (MIT).
+// Reader image lifecycle adapted from ThreadShelf Local Reader (MIT).
 import { tr } from './locale.js';
 import { wrapMarkdownImage, mountMarkdownImages, destroyMarkdownImages } from './markdown-images.js';
 
@@ -42,8 +42,8 @@ export function imageResourceUrl(source, { collection } = {}) {
   return `/api/image-cache/resource?${query}`;
 }
 
-export function configureImages(container, { mode = 'click', collection } = {}) {
-  mountMarkdownImages(container, { mode, resolveImage: imageResourceUrl, context: { collection }, t: tr });
+export function configureImages(container, { mode = 'click', collection, resolveImage = imageResourceUrl } = {}) {
+  mountMarkdownImages(container, { mode, resolveImage, context: { collection }, t: tr });
 }
 
 export function mountImages(container, options = {}) {

@@ -92,3 +92,24 @@ Enhanced 1.3.0 adds typed unsupported/invalid outcomes and cooperative memory
 checkpoints to the attributed reader. The compatibility `importEnhancedFile` API
 still collects a bounded document for legacy callers; production ingestion uses
 `iterateEnhancedFile`. All original licenses and adapter provenance are retained.
+
+Within one ZIP directory, native ChatGPT records in `conversations.json` or
+`conversations-000.json` (including underscore-numbered parts) take precedence
+over matching records in `chat.html`. The match uses the native conversation
+identity. Independent HTML records, HTML-only exports and other providers still
+import. An unreadable HTML companion produces a warning when native ChatGPT
+JSON is available. The original archive and retained JSON metadata remain intact.
+
+The companion resolver associates a Google AI Studio chunk's explicit
+`driveImage.id` with a single matching raster file stem. The existing raster
+type, byte and source-directory limits apply. Text and original chunk metadata
+remain on that turn even when the asset is unavailable or ambiguous.
+
+The server-folder preview uses these same native parsers without resolving
+attachments, embedding data or writing import jobs. It returns provider labels,
+conversation counts and status. Up to 12 sources are examined, with a 2 MiB
+per-source and 8 MiB total budget for both input and candidate expanded data.
+The preview examines at most 1,024 ZIP entries and counts up to 500 conversations
+per source. A three-second cooperative deadline applies across the request.
+Inputs outside those budgets and native Venice backups are checked during the
+durable import.

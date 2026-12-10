@@ -2,6 +2,25 @@
 
 [Back to the project README](../../README.md)
 
+## Release 1.5.0
+
+A synthetic workshop export was imported into a temporary collection through the
+application. The inspection message includes saved stacked values, a legend,
+the **Exact values** control, responsive columns, a table and the following note.
+
+![A light-theme response with saved chart values, a table and the next inspection action](workshop-inspection-chart-light.png)
+
+In the print sample gallery, a blocked image request exposes a
+readable unavailable-image label and a retry control. The neighboring card
+remains available to load, and the inspection note follows the carousel. The
+desktop and narrow captures show the same message.
+
+![A desktop reader with a retry control, a second gallery card and the following inspection note](saved-gallery-retry.png)
+
+![A narrow reader showing the unavailable image, its caption, a retry button and the note below the carousel](saved-gallery-retry-narrow.png)
+
+## Release 1.4.0 gallery
+
 Ten screenshots of the running ThreadShelf Enhanced 1.4.0 web interface,
 captured with a fresh temporary archive. All conversations, dates, model labels
 and chart values are synthetic demonstration content. The archive contains 24

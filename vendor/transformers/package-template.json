@@ -1,0 +1,68 @@
+{
+  "name": "@huggingface/transformers",
+  "version": "4.3.2+threadshelf.onnx.1.31.1",
+  "description": "State-of-the-art Machine Learning for the web. Run \ud83e\udd17 Transformers directly in your browser, with no need for a server!",
+  "main": "./dist/transformers.node.cjs",
+  "types": "./types/transformers.d.ts",
+  "type": "module",
+  "exports": {
+    "node": {
+      "import": {
+        "types": "./types/transformers.d.ts",
+        "default": "./dist/transformers.node.mjs"
+      },
+      "require": {
+        "types": "./types/transformers.d.ts",
+        "default": "./dist/transformers.node.cjs"
+      }
+    },
+    "default": {
+      "types": "./types/transformers.d.ts",
+      "default": "./dist/transformers.web.js"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huggingface/transformers.js.git"
+  },
+  "keywords": [
+    "transformers",
+    "transformers.js",
+    "huggingface",
+    "hugging face",
+    "machine learning",
+    "deep learning",
+    "artificial intelligence",
+    "AI",
+    "ML"
+  ],
+  "author": "Hugging Face",
+  "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/huggingface/transformers.js/issues"
+  },
+  "homepage": "https://github.com/huggingface/transformers.js#readme",
+  "files": [
+    "src",
+    "dist",
+    "types",
+    "README.md",
+    "THREADSHELF-BUILD.md",
+    "LICENSE",
+    "!**/*.tsbuildinfo"
+  ],
+  "threadshelfBuild": {
+    "upstreamVersion": "4.3.2",
+    "onnxRuntimeVersion": "1.31.1",
+    "policy": "Verified upstream sources with a model-download privacy patch and external ONNX dependencies.",
+    "externalDependencies": {
+      "@huggingface/jinja": "0.5.13",
+      "@huggingface/tokenizers": "0.2.0",
+      "onnxruntime-common": "1.31.1",
+      "onnxruntime-node": "1.31.1",
+      "onnxruntime-web": "1.31.1",
+      "sharp": "0.35.6"
+    }
+  },
+  "private": true
+}

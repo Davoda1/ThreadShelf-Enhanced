@@ -77,3 +77,35 @@ test(
     }
   },
 );
+
+test(
+  'folder preview reports parsed counts through the server and leaves a new collection empty',
+  { timeout: 60000 },
+  async (t) => {
+    const ctx = await startApiServer({ prefix: 'enhanced-preview-api-' });
+    t.after(() => ctx.stop());
+    const folder = join(ctx.tempRoot, 'source');
+    await mkdir(folder);
+    const source = join(folder, 'conversations.json');
+    await writeFile(
+      source,
+      JSON.stringify({
+        chunkedPrompt: { chunks: [{ role: 'user', text: 'Private synthetic prompt' }] },
+      }),
+    );
+    const url = new URL('/api/ingest-preview', ctx.baseUrl);
+    url.searchParams.set('folderPath', folder);
+    url.searchParams.set('collection', 'chunks');
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    const preview = await response.json();
+    assert.deepEqual(preview.files, [source]);
+    assert.deepEqual(preview.duplicates, []);
+    assert.deepEqual(preview.details, [
+      { sourceFile: source, providers: ['google-ai-studio'], conversations: 1, status: 'parsed' },
+    ]);
+    assert.doesNotMatch(JSON.stringify(preview), /Private synthetic prompt/);
+    const after = await (await fetch(url)).json();
+    assert.deepEqual(after.duplicates, []);
+  },
+);

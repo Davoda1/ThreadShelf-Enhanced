@@ -417,6 +417,7 @@
 }
 
 .thread-body {
+  container: thread-reading / inline-size;
   width: 100%;
   max-width: 960px;
   padding: 8px clamp(24px, 4vw, 56px) 140px;
@@ -549,6 +550,7 @@
 
 .turn-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   font-family: var(--font-mono);
@@ -557,7 +559,7 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   margin-bottom: 6px;
-  height: 24px;
+  min-height: 24px;
 
   .role-tag {
     color: var(--text-1);
@@ -698,4 +700,11 @@
   border-radius: 3px;
   font-weight: 500;
   box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+// A docked sidebar can leave the conversation considerably narrower than the window.
+@container thread-reading (max-width: 20rem) {
+  .enhanced-markdown .rich-grid:has(.rich-image-placeholder, .rich-async-image) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1,112 +1,176 @@
-import { build } from 'esbuild';
-import { readFile, writeFile } from 'node:fs/promises';
+// Reproduce the offline Mermaid API and the original MathJax TeX-to-SVG distribution.
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
-const root = process.cwd();
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const yamlChunk = 'node_modules/mermaid/dist/chunks/mermaid.core/chunk-HPSUCWAI.mjs';
+const yamlHash = 'e5f2effb362757cea7a79ff93a62dc84ba41ed953e342b58f5742c2058aa9d15';
+assert.equal(
+  digest(await readFile(path.join(root, yamlChunk))),
+  yamlHash,
+  'Reaudit the embedded YAML module',
+);
+const yamlSourceMap = JSON.parse(await readFile(path.join(root, yamlChunk + '.map'), 'utf8'));
+assert.ok(
+  yamlSourceMap.sources.length > 0 &&
+    yamlSourceMap.sources.every((source) =>
+      source.includes('/js-yaml@4.3.2/node_modules/js-yaml/'),
+    ),
+);
+
 const result = await build({
   absWorkingDir: root,
-  entryPoints: ['packages/mermaid/src/mermaid.ts'],
-  outfile: 'output/mermaid.min.js',
+  stdin: {
+    contents: "import mermaid from 'mermaid'; globalThis.mermaid = mermaid;",
+    resolveDir: root,
+    sourcefile: 'entry.mjs',
+  },
   bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'chrome144',
   minify: true,
   keepNames: true,
-  platform: 'browser',
-  format: 'iife',
-  globalName: '__esbuild_esm_mermaid_nm["mermaid"]',
-  footer: { js: 'globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;' },
-  sourcemap: 'external',
+  sourcemap: false,
+  write: false,
+  legalComments: 'eof',
   metafile: true,
-  resolveExtensions: ['.ts', '.js', '.json', '.jison', '.yaml'],
-  external: ['require', 'fs', 'path'],
-  define: {
-    'injected.includeLargeFeatures': 'true',
-    'injected.profiling': 'false',
-    'injected.version': '"11.17.2"',
-    'import.meta.vitest': 'undefined',
+  logLevel: 'silent',
+  banner: {
+    js: '/* ThreadShelf Enhanced offline diagrams. Mermaid 12.4.1, DOMPurify 3.5.1, KaTeX 0.19.1, js-yaml 4.3.2. See licenses/BUNDLED-ASSET-NOTICES.md. */',
   },
-  alias: { '@mermaid-js/parser': resolve(root, 'packages/parser/src/index.ts') },
   plugins: [
     {
-      name: 'upstream-generated-inputs',
-      setup(b) {
-        b.onLoad({ filter: /\.(jison|schema\.yaml)$/ }, async (args) => ({
-          contents: await readFile(args.path, 'utf8'),
-          loader: 'js',
-        }));
+      name: 'replace-embedded-yaml',
+      setup(builder) {
+        builder.onLoad({ filter: /chunk-HPSUCWAI\.mjs$/ }, (args) => {
+          assert.equal(args.path, path.join(root, yamlChunk));
+          return {
+            contents: "export { JSON_SCHEMA, load } from 'js-yaml';",
+            resolveDir: root,
+            loader: 'js',
+          };
+        });
       },
     },
   ],
-  logLevel: 'info',
 });
-await writeFile('output/metafile.json', JSON.stringify(result.metafile, null, 2) + '\n');
+assert.equal(result.outputFiles.length, 1);
+const output = Object.values(result.metafile.outputs)[0];
+assert.equal(output.imports.length, 0, 'Offline renderer cannot have external imports');
+assert.ok(
+  Object.keys(output.inputs).some(
+    (key) => key.startsWith('node_modules/js-yaml/') && output.inputs[key].bytesInOutput > 0,
+  ),
+);
 
-// Only retained output counts as embedded code. Walk up past package.json files
-// that merely declare module type to find the actual package name and version.
 const packages = new Map();
-const packageCache = new Map();
-const add = (name, version) => packages.set(`${name}@${version}`, { name, version });
-for (const [output, details] of Object.entries(result.metafile.outputs)) {
-  if (!output.endsWith('.js')) continue;
-  for (const [input, contribution] of Object.entries(details.inputs)) {
-    if (!contribution.bytesInOutput) continue;
-    if (input.startsWith('packages/mermaid/')) add('mermaid', '11.17.2');
-    else if (input.startsWith('packages/parser/')) add('@mermaid-js/parser', '1.2.1');
-    else if (input.startsWith('node_modules/')) {
-      let directory = dirname(resolve(root, input));
-      while (directory !== root) {
-        if (!packageCache.has(directory)) {
-          let metadata = null;
-          try {
-            metadata = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'));
-          } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
-          }
-          packageCache.set(directory, metadata);
-        }
-        const metadata = packageCache.get(directory);
-        if (metadata?.name && metadata?.version) {
-          add(metadata.name, metadata.version);
-          break;
-        }
-        directory = dirname(directory);
-      }
-      if (directory === root) throw new Error(`No package identity for ${input}`);
-    } else throw new Error(`Unclassified bundled input: ${input}`);
+const add = (name, version) => packages.set(name + '@' + version, { name, version });
+const origins = new Set();
+for (const [file, contribution] of Object.entries(output.inputs)) {
+  if (!contribution.bytesInOutput || !file.startsWith('node_modules/')) continue;
+  const parts = file.split('/'),
+    i = parts.lastIndexOf('node_modules');
+  origins.add(parts.slice(0, i + (parts[i + 1].startsWith('@') ? 3 : 2)).join('/'));
+  // The published modules in both Mermaid packages contain prebundled code.
+  // Read *only* the maps of the retained core chunks, excluding replaced YAML.
+  if (
+    file === yamlChunk ||
+    !/^(?:node_modules\/mermaid|node_modules\/@mermaid-js\/parser)\/dist\/.*\.mjs$/.test(file)
+  )
+    continue;
+  const map = JSON.parse(await readFile(path.join(root, file + '.map'), 'utf8'));
+  for (const source of map.sources) {
+    for (const match of source.matchAll(/\/node_modules\/\.pnpm\/([^/]+)\/node_modules\//g)) {
+      const id = match[1].split('_')[0].replace('+', '/');
+      const sep = id.lastIndexOf('@');
+      assert.ok(
+        sep > 0 && /^\d+\.\d+\.\d+(?:[-+].+)?$/.test(id.slice(sep + 1)),
+        'Unknown mapped package ' + id,
+      );
+      add(id.slice(0, sep), id.slice(sep + 1));
+    }
   }
 }
-
-// These upstream inputs are themselves bundles. Their independently reviewed
-// nested inventories remain valid only while their complete bytes are unchanged.
-const nestedBundles = [
-  {
-    name: 'roughjs',
-    path: 'node_modules/roughjs/bundled/rough.esm.js',
-    sha256: 'e921535f216ebc93d422489d614da955b5286812220b3149fc70978f4cb5bd45',
-    packages: [
+for (const dir of origins) {
+  const { name, version } = JSON.parse(
+    await readFile(path.join(root, dir, 'package.json'), 'utf8'),
+  );
+  add(name, version);
+}
+// These upstream files are already bundled. Their exact upstream locks and source
+// locations are indexed in NESTED-BUNDLE-PROVENANCE.md.
+const nested = [
+  [
+    'node_modules/d3-array/dist/d3-array.mjs',
+    'b219965735dbd3c8a63fdd32ad2823a8f34f421399568f1ff6ae8391ce28df41',
+    [['internmap', '2.0.3']],
+  ],
+  [
+    'node_modules/d3-delaunay/dist/d3-delaunay.mjs',
+    '7d4797aba084b4e419e9505e6cafc4e9756a8ec41be3d5278b1b0dafc772ad88',
+    [
+      ['delaunator', '5.1.0'],
+      ['robust-predicates', '3.0.3'],
+    ],
+  ],
+  [
+    'node_modules/cytoscape/dist/cytoscape.esm.mjs',
+    '8ad98d4545811dc4f4ebe4cf79d35dc153cf49ac27a1cf99c01f89e47f5dc140',
+    [
+      ['heap', '0.2.7'],
+      ['lodash', '4.18.1'],
+      ['gl-matrix', '3.4.3'],
+      ['@babel/helpers', '7.29.2'],
+    ],
+  ],
+  [
+    'node_modules/elkjs/lib/elk.bundled.js',
+    'f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c',
+    [
+      ['web-worker', '1.4.1'],
+      ['@babel/helpers', '7.29.7'],
+      ['browser-pack', '6.1.0'],
+    ],
+  ],
+  [
+    'node_modules/roughjs/bundled/rough.esm.js',
+    'e921535f216ebc93d422489d614da955b5286812220b3149fc70978f4cb5bd45',
+    [
       ['hachure-fill', '0.5.2'],
       ['path-data-parser', '0.1.0'],
       ['points-on-curve', '0.2.0'],
       ['points-on-path', '0.2.1'],
     ],
-  },
-  {
-    name: '@upsetjs/venn.js',
-    path: 'node_modules/@upsetjs/venn.js/build/venn.esm.js',
-    sha256: '47e73982c0cf8a4e692c57a06656fc928aeced63267d9a1e6f48122c4127da30',
-    packages: [['fmin', '0.0.4']],
-  },
+  ],
+  [
+    'node_modules/@upsetjs/venn.js/build/venn.esm.js',
+    '47e73982c0cf8a4e692c57a06656fc928aeced63267d9a1e6f48122c4127da30',
+    [['fmin', '0.0.4']],
+  ],
 ];
-for (const nested of nestedBundles) {
-  if (![...packages.values()].some(({ name }) => name === nested.name)) continue;
-  const hash = createHash('sha256')
-    .update(await readFile(nested.path))
-    .digest('hex');
-  if (hash !== nested.sha256) throw new Error(`Reaudit changed nested bundle: ${nested.name}`);
-  for (const [name, version] of nested.packages) add(name, version);
+for (const [file, hash, records] of nested) {
+  assert.equal(digest(await readFile(path.join(root, file))), hash);
+  assert.ok(output.inputs[file]?.bytesInOutput > 0);
+  for (const [name, version] of records) add(name, version);
 }
-const inventory = [...packages.values()].sort((a, b) => {
-  const first = `${a.name}@${a.version}`;
-  const second = `${b.name}@${b.version}`;
-  return first < second ? -1 : first > second ? 1 : 0;
-});
-await writeFile('output/packages.json', JSON.stringify(inventory, null, 2) + '\n');
+assert.ok(packages.has('js-yaml@4.3.2') && !packages.has('js-yaml@4.3.0'));
+const inventory = [...packages.keys()].sort().map((key) => packages.get(key));
+const target = path.join(root, 'output');
+await mkdir(target, { recursive: true });
+const mathjax = await readFile(path.join(root, 'node_modules/mathjax/es5/tex-svg.js'));
+assert.equal(
+  digest(mathjax),
+  'd4295dc33744836935c1399feece5159577b34c5c8ffb9f1c6324cd82e03a882',
+  'Reaudit the MathJax source and its nested dependencies',
+);
+await writeFile(path.join(target, 'mathjax-tex-svg.js'), mathjax);
+await writeFile(path.join(target, 'mermaid.min.js'), result.outputFiles[0].contents);
+await writeFile(path.join(target, 'metafile.json'), JSON.stringify(result.metafile, null, 2));
+await writeFile(path.join(target, 'packages.json'), JSON.stringify(inventory, null, 2) + '\n');
+console.log('Verified ' + inventory.length + ' diagram package versions.');

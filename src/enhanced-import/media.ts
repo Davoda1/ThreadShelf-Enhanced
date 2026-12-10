@@ -21,6 +21,20 @@ const mimeType = (bytes: Uint8Array): string | undefined => {
   return undefined;
 };
 
+function studioDriveId(turn: Turn): string | undefined {
+  const raw = turn.raw;
+  if (!raw || typeof raw !== 'object' || !('driveImage' in raw)) return;
+  const image = raw.driveImage;
+  if (
+    image &&
+    typeof image === 'object' &&
+    'id' in image &&
+    typeof image.id === 'string' &&
+    /^[A-Za-z0-9_-]{1,256}$/.test(image.id)
+  )
+    return image.id;
+}
+
 /** Gather explicit media references, never arbitrary source strings or paths. */
 const references = (turn: Turn): string[] => {
   const found = new Set<string>();
@@ -96,7 +110,7 @@ class FileReader extends Reader<unknown> {
 }
 
 export interface MediaResolver {
-  resolveTurns(turns: readonly Turn[], sourceFile: string): Promise<Turn[]>;
+  resolveTurns(turns: readonly Turn[], sourceFile: string, provider?: string): Promise<Turn[]>;
   close(): Promise<void>;
 }
 
@@ -127,14 +141,20 @@ export const createMediaResolver = async (
   const readReference = async (
     source: string,
     memberSource: string,
+    exactStem: boolean,
   ): Promise<Asset | undefined> => {
     signal?.throwIfAborted();
     const target = localReference(source);
     if (!target || total >= MAX_TOTAL_BYTES) return undefined;
-    const cacheKey = `${memberSource}\0${source}`;
+    const cacheKey = `${memberSource}\0${exactStem}\0${source}`;
     if (cache.has(cacheKey)) return cache.get(cacheKey) ?? undefined;
     if (cache.size >= 512) cache.delete(cache.keys().next().value!);
     cache.set(cacheKey, null);
+    const matchesStem = (name: string) =>
+      !extname(target) &&
+      (exactStem
+        ? basename(name, extname(name)) === basename(target)
+        : basename(name).startsWith(`${basename(target)}.`));
     let bytes: Uint8Array | undefined;
     if (/\.zip$/i.test(sourcePath)) {
       await initializeArchive();
@@ -150,7 +170,7 @@ export const createMediaResolver = async (
           (entry.filename === target ||
             entry.filename === local ||
             basename(entry.filename) === basename(target) ||
-            (!extname(target) && basename(entry.filename).startsWith(`${basename(target)}.`))),
+            matchesStem(entry.filename)),
       );
       if (matches.length !== 1) return undefined;
       const entry = matches[0]!;
@@ -180,7 +200,7 @@ export const createMediaResolver = async (
       if (!extname(target)) {
         folderEntries ??= await readdir(root);
         const matches = folderEntries.filter(
-          (name) => IMAGE_EXTENSION.test(name) && name.startsWith(`${basename(target)}.`),
+          (name) => IMAGE_EXTENSION.test(name) && matchesStem(name),
         );
         if (matches.length !== 1) return undefined;
         targetPath = resolve(root, matches[0]!);
@@ -220,18 +240,26 @@ export const createMediaResolver = async (
     return asset;
   };
   return {
-    async resolveTurns(turns, sourceFile) {
+    async resolveTurns(turns, sourceFile, provider) {
       const result: Turn[] = [];
       for (const turn of turns) {
         signal?.throwIfAborted();
         const assets: Asset[] = [...(turn.assets ?? [])];
-        for (const source of references(turn)) {
+        const driveId = provider === 'google-ai-studio' ? studioDriveId(turn) : undefined;
+        const sources = references(turn);
+        if (driveId && !sources.includes(driveId)) sources.push(driveId);
+        for (const source of sources) {
           if (assets.some((entry) => entry.source === source)) continue;
           try {
-            const asset = await readReference(source, sourceFile);
+            const asset = await readReference(source, sourceFile, source === driveId);
             if (
               asset &&
-              !assets.some((entry) => entry.source === asset.source) &&
+              !assets.some((entry) => {
+                if (entry.source === asset.source) return true;
+                if (source !== driveId || !entry.source || entry.url !== asset.url) return false;
+                const name = localReference(entry.source);
+                return name && basename(name, extname(name)) === driveId;
+              }) &&
               attachedBytes + asset.url.length <= Math.ceil((MAX_TOTAL_BYTES * 4) / 3)
             ) {
               assets.push(asset);

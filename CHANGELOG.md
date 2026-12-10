@@ -1,5 +1,16 @@
 # Changelog
 
+## ThreadShelf Enhanced 1.5.0 — 2026-12-10
+
+- The conversation reader supports responsive columns, rich tables, 2,280 source-verified icon shapes, typed charts and local display controls. Expand long messages and resize the reader while retaining access to the full message, its original Unicode text and code. Icon names with no bundled artwork remain readable.
+- Archived product and image cards use resources from the same message and preserve card order and carousel placement. Failed images retain a readable fallback and retry control. Existing image-loading preferences and public-address restrictions continue to apply.
+- Preview supported HTML and SVG locally, inspect the original markup and copy or download source. Intermediate chart or layout JSON can be hidden from the display while remaining available in original messages and exports.
+- Bounded first-open rendering tolerates scheduling pauses while retaining its size and complexity limits. Unsupported layouts and code fences remain accessible as source.
+- Official ChatGPT ZIP imports prefer a supported JSON representation over the matching HTML export. HTML-only exports remain supported. Import previews summarize supported content within a fixed inspection budget. Google AI Studio imports can associate a saved raster companion with its matching Drive ID.
+- The embedding runtime uses Transformers.js 4.3.2 with external, stable ONNX Runtime 1.31.1 for Node, Web and Common. Model loading uses a pinned revision of multilingual MiniLM and bounded retries for transient Windows cache contention. Follow the migration guide when upgrading an existing index.
+- Keep model catalogue controls reachable while a download notification is visible. The model picker wraps its toolbar to keep translated search text readable in narrow windows.
+- Portable setup uses Node 26.15.0 LTS and npm 12.2.3. Dependency and renderer checks cover locked packages, shipped bundles and their provenance. The source distribution retains the launcher, migration and manual-import tools.
+
 ## ThreadShelf Enhanced 1.4.2 — 2026-11-10
 
 - Expand bounded Grok rendering for saved card families and their observed
