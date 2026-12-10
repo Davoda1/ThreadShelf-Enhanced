@@ -19,8 +19,8 @@ concurrency:
 
 env:
   ONNXRUNTIME_NODE_INSTALL: skip
-  THREADSHELF_NODE_VERSION: 26.13.0
-  THREADSHELF_NPM_VERSION: 12.2.1
+  THREADSHELF_NODE_VERSION: 26.15.0
+  THREADSHELF_NPM_VERSION: 12.2.3
 
 jobs:
   dependency-security:
@@ -45,6 +45,11 @@ jobs:
           runtime="$GITHUB_WORKSPACE/.local/node-v${THREADSHELF_NODE_VERSION}-linux-${architecture}"
           echo "$runtime/bin" >> "$GITHUB_PATH"
           echo "npm_config_cache=$GITHUB_WORKSPACE/.local/npm-cache" >> "$GITHUB_ENV"
+
+      - name: Validate stable ONNX and external Transformers bundles
+        run: |
+          node scripts/check-runtime-lock.mjs
+          python3 scripts/check-transformers-runtime.py
 
       - name: Audit locked dependencies and verified renderer bundles
         timeout-minutes: 10
@@ -81,6 +86,9 @@ jobs:
           echo "HF_HOME=$GITHUB_WORKSPACE/.local/huggingface" >> "$GITHUB_ENV"
           echo "THREADSHELF_TEST_LOG_DIR=$RUNNER_TEMP/threadshelf-test-logs" >> "$GITHUB_ENV"
 
+      - name: Verify installed ONNX native and WASM payloads
+        run: python3 scripts/check-transformers-runtime.py --installed
+
       - name: Check the installed runtime
         timeout-minutes: 1
         run: |
@@ -92,7 +100,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .threadshelf/model-cache
-          key: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2
+          key: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2-2c4055b12046f117
+          restore-keys: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2
 
       - name: Install Chromium system dependencies
         timeout-minutes: 10
@@ -118,16 +127,7 @@ jobs:
       - name: Prepare and verify real embeddings
         timeout-minutes: 5
         run: |
-          node --import tsx --input-type=module <<'JS'
-          import { embedOne } from './src/embedding.ts';
-          console.log('Preparing the real embedding model; download progress follows.');
-          const started = Date.now();
-          const vector = await embedOne('synthetic CI readiness probe');
-          if (vector.length !== 384 || !vector.every(Number.isFinite)) {
-            throw new Error('Embedding readiness check requires 384 finite values.');
-          }
-          console.log(`Real embedding readiness passed in ${Date.now() - started} ms (384 finite values).`);
-          JS
+          node --import tsx scripts/check-embedding-runtime.ts
 
       - name: Unit and regression tests
         timeout-minutes: 5
@@ -157,7 +157,7 @@ jobs:
         run: npm run build:client
 
       - name: Chromium browser regressions
-        timeout-minutes: 12
+        timeout-minutes: 20
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/test-results/playwright-report.json
         run: npm run test:playwright -- --reporter=github,json
@@ -212,7 +212,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .threadshelf/model-cache
-          key: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2
+          key: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2-2c4055b12046f117
+          restore-keys: ${{ runner.os }}-embeddings-paraphrase-multilingual-minilm-l12-v2
 
       - name: Repository hygiene
         timeout-minutes: 2
@@ -235,16 +236,7 @@ jobs:
       - name: Prepare and verify real embeddings
         timeout-minutes: 5
         run: |
-          @'
-          import { embedOne } from './src/embedding.ts';
-          console.log('Preparing the real embedding model; download progress follows.');
-          const started = Date.now();
-          const vector = await embedOne('synthetic CI readiness probe');
-          if (vector.length !== 384 || !vector.every(Number.isFinite)) {
-            throw new Error('Embedding readiness check requires 384 finite values.');
-          }
-          console.log(`Real embedding readiness passed in ${Date.now() - started} ms (384 finite values).`);
-          '@ | & "$env:THREADSHELF_CI_RUNTIME/node.exe" --import tsx --input-type=module
+          & "$env:THREADSHELF_CI_RUNTIME/node.exe" --import tsx scripts/check-embedding-runtime.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Unit and regression tests
@@ -338,6 +330,10 @@ jobs:
         timeout-minutes: 5
         run: python test/source-release.test.py
 
+      - name: Local icon extraction checks
+        timeout-minutes: 2
+        run: python test/viewer-icon-extraction.test.py
+
       - name: Build committed source archives
         timeout-minutes: 2
         run: python scripts/release-source.py --output "$RUNNER_TEMP/threadshelf-source"
@@ -349,6 +345,9 @@ jobs:
           import hashlib
           import json
           import os
+          import subprocess
+          import sys
+          import tempfile
           import tarfile
           import zipfile
           from pathlib import Path
@@ -389,6 +388,18 @@ jobs:
               parts = [part.lower() for part in name.split('/')[1:]]
               if any(part in excluded for part in parts):
                   raise SystemExit('An excluded local-data path appears in a source archive.')
+          # Both archives have identical bytes. Inspect the packaged runtime from
+          # those bytes, including files nested inside the Transformers tarball.
+          with tempfile.TemporaryDirectory() as work:
+              extracted = Path(work).resolve()
+              for name, (payload, mode) in zip_entries.items():
+                  dest = (extracted / name).resolve()
+                  if not dest.is_relative_to(extracted):
+                      raise SystemExit('Unsafe source archive path.')
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(payload)
+              subprocess.run([sys.executable, 'scripts/check-transformers-runtime.py'],
+                             cwd=extracted / prefix, check=True)
           checksum_lines = []
           for name in sorted(archive_names):
               with (directory / name).open('rb') as source:

@@ -1,8 +1,8 @@
 # Compatibility contract
 
-ThreadShelf Enhanced 1.4.2 retains the existing server routes, public conversation
-identities and integrated Reader pagination. Import processing now uses persistent
-jobs and atomic archive/index publication. The current public client reference is
+ThreadShelf Enhanced 1.5.0 retains the existing server routes, public conversation
+identities and integrated Reader pagination. Import processing uses persistent
+jobs and atomic archive/index publication. The released adapter fixture reference is
 [ThreadShelf Local Suite v1.2.0](https://github.com/Davoda1/ThreadShelf-Local-Suite/tree/v1.2.0),
 commit `c1030b0f014332a9b746ed4e2d93cd672bcb2a09` (Reader and Alternative 1.2.0,
 Analytics 1.0.0). The retained HTTP adapter fixtures originated in Suite v1.0.0;
@@ -15,6 +15,11 @@ their exact bytes have been verified unchanged in this v1.2.0 reference.
 | Local Suite v1.2.0 / Analytics 1.0.0 | Consumes archives published by Local Reader; Enhanced does not generate or migrate the Analytics archive format |
 | Supported converted exports | Conversation JSON, `conversations-index.json` and embedded `chat-index.html` data |
 
+The 1.5.0 qualification also uses [Local Suite v1.4.7](https://github.com/Davoda1/ThreadShelf-Local-Suite/tree/v1.4.7)
+as a released client reference (commit `2d7599b70bfad338658b75ba6aaef572f0d3fdb3`).
+Connect clients to Enhanced's existing Reader API. Request capabilities before
+searching, then follow the returned cursor through the advertised exact total.
+
 Exact public adapter provenance and blob hashes are documented in
 [test/fixtures/compatibility-clients/README.md](../test/fixtures/compatibility-clients/README.md).
 Those hashes identify only the named adapter files; they do not imply that other
@@ -22,7 +27,9 @@ application code is identical. Bundled adapter tests do not launch Electron or
 validate desktop installers. See [validation](ENHANCED_VALIDATION.md) for the
 current public-source gate.
 
-The embedding model and 384-dimensional vectors are unchanged. Existing archives
+The embedding model still produces 384-dimensional vectors. Its runtime and
+checked identity change in 1.5.0. Matching dimensions do not establish numerical
+identity or reuse eligibility. Existing archives
 remain readable without a mandatory reimport, and compatible clients retain their
 own database formats. Storage publication metadata and generation-tagged archive
 rows are new in 1.3.0, so this is not a promise of backward storage compatibility
@@ -37,10 +44,9 @@ Copy the entire stopped database when moving it: publication/job SQLite files,
 staging records and sidecars belong with the LanceDB tables, not just the visible
 collection table directories. Do not remove these files while processes are active.
 
-Upgrade every process sharing a writable store to 1.3.0 together. Older writers
-do not implement its generation/publication and job-reservation protocol. Never
-open a store modified by 1.3.0 with an older server as a downgrade procedure;
-rollback uses the stopped backup. Preserve the server URL, source paths and
+Upgrade every process sharing a writable store to 1.5.0 together. The
+generation/publication and job-reservation protocol dates to 1.3.0. After the
+new server writes to the store, restore the stopped backup for rollback. Preserve the server URL, source paths and
 external resources required by existing bookmarks and legacy source fallbacks.
 
 After startup, verify collections, stored threads, keyword/semantic search,
@@ -187,11 +193,17 @@ other clients' local caches. The default source-install location is
 responses use `Cache-Control: no-store`. This cache is independent of archive
 attachments, embedding-model caches and Local Reader's own resource cache.
 
+Google AI Studio can associate a saved `driveImage.id` with a unique raster
+filename stem in the exported source. The existing signature, type, path and
+size checks still apply. The text of a mixed text/image turn remains available.
+A missing or ambiguous match does not fetch a file from Google Drive.
+
 ## Known limitations
 
-- A ZIP containing both `conversations.json` and `chat.html` imports both
-  representations and can create duplicate conversations. Use one conversation
-  representation per import.
+- In an official ChatGPT ZIP, a native conversation found in both same-directory
+  JSON and `chat.html` is imported from JSON. HTML-only identities, unrelated
+  JSON and distinct archive members remain available. Loose files, converted
+  copies and separately imported ZIPs can still have different source identities.
 - Venice native version 4 backups must be unencrypted. Encrypted Venice backups
   are unsupported.
 - JSONL is unsupported; the importer expects a supported JSON document, HTML
@@ -242,3 +254,17 @@ No reimport, re-embedding or client-store conversion is required.
 
 See [provider rendering](RENDERING-1.4.2.md) and
 [safe HTML formatting](SAFE-HTML-RENDERING.md).
+
+
+## Features added in 1.5.0
+
+Stored native metadata drives supported image and product cards, charts and rich
+layouts. References resolve within their original message. Missing media remains
+readable with existing image-loading safeguards. The rich/basic switches, source
+text, whole-turn copying and export remain available. The optional intermediate
+JSON filter changes the display only. See [conversation display](CONVERSATION-DISPLAY.md).
+
+Keep original exports and a complete stopped backup when upgrading. Compare
+exact and semantic results on a retained collection and check model readiness
+before retiring that backup. Verify connected clients using capability discovery,
+the exact reported total and all pages of a stable snapshot.

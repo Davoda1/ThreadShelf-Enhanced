@@ -223,7 +223,9 @@ export async function* iterateEnhancedFile(
       if (!conversation.turns.length) continue;
       let turns = conversation.turns;
       for (const mediaPath of sourcePaths)
-        turns = await (await mediaFor(mediaPath)).resolveTurns(turns, record.sourceFile);
+        turns = await (
+          await mediaFor(mediaPath)
+        ).resolveTurns(turns, record.sourceFile, record.provider);
       const sourceFile = logicalSource(record.sourceFile);
       yield {
         type: 'conversation',

@@ -19,6 +19,17 @@ cannot silently remain an accepted destination. Review a fresh preview after
 changing the selected destination. The existing Chunks folder naming convention,
 initial selection and clear-first choice are retained.
 
+For a server-local folder, the preview lists candidate files and paths previously
+indexed in the target collection. For small inputs it also parses provider IDs,
+conversation counts and per-file status. An empty or deferred detail is not an
+import result. Review the durable job for the final accepted, skipped or failed
+sources. A preview never publishes a collection.
+
+Parsing examines up to 12 sources and 500 conversations per source, with limits
+of 2 MiB per source, 8 MiB per request for input and candidate expanded data,
+1,024 entries per ZIP and a three-second cooperative deadline. Large files and
+native Venice backups are validated during the import.
+
 ## Collection replacement
 
 `--clear` reserves the destination collection for the active job. Other archive

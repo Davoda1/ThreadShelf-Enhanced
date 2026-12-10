@@ -4,12 +4,32 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createFolderJob, createUploadJob, useImportJobs } from '../import-jobs';
 import { ImportJobsPanel } from './ImportJobsPanel';
 import { UploadStorageModal } from './UploadStorageModal';
-import { t, useI18n, formatNumber } from '../i18n';
+import { t, useI18n, formatNumber, formatCount } from '../i18n';
 import type { FilePreview, IngestProgress, IngestStreamEvent, StatusMessage } from '../types';
 import { Icons } from '../icons';
 import { api } from '../api';
 import { collLabel, fmtTime, isPotentialExport } from '../utils';
 import { NewCollectionModal } from './NewCollectionModal';
+
+function parsedPreviewLabel(parsed: FilePreview['parsed']): string {
+  if (!parsed) return '';
+  const count = formatCount(parsed.conversations, 'conversation');
+  const summary = [...parsed.providers, count].join(' · ');
+  switch (parsed.status) {
+    case 'parsed':
+      return summary;
+    case 'partial':
+      return summary + ' · ' + t('Contains unreadable entries');
+    case 'invalid':
+      return t('Invalid export');
+    case 'unsupported':
+      return t('Unsupported export');
+    case 'empty':
+      return t('No readable conversations');
+    case 'deferred':
+      return t('Checked during import');
+  }
+}
 
 function formatProgressStep(event: IngestStreamEvent): string {
   const total = event.totalFiles || 1;
@@ -319,6 +339,7 @@ export function IndexingView({ collections, onRefresh }: IndexingViewProps) {
       const d = await api.ingestPreview(path, targetColl, controller.signal);
       if (controller.signal.aborted || previewController.current !== controller) return;
       const duplicatePaths = new Set(d.duplicates.map((item) => item.sourceFile));
+      const details = new Map(d.details?.map((item) => [item.sourceFile, item]));
       setPickedLabel(
         t(
           duplicatePaths.size
@@ -332,7 +353,10 @@ export function IndexingView({ collections, onRefresh }: IndexingViewProps) {
           const name = String(f).replace(/\\/g, '/').split('/').pop() ?? '';
           return {
             name,
-            ok: true,
+            parsed: d.details
+              ? (details.get(f) ?? { providers: [], conversations: 0, status: 'deferred' })
+              : undefined,
+            ok: d.details ? details.get(f)?.status === 'parsed' : true,
             note: duplicatePaths.has(f) ? 're-index' : '',
           };
         }),
@@ -672,9 +696,15 @@ export function IndexingView({ collections, onRefresh }: IndexingViewProps) {
           <div className="panel-head">
             <h3>{t('Ingest preview')}</h3>
             <span className="sub">
-              {displayedPreview.filter((f) => f.ok).length}
-              {t(' ok · ')}
-              {displayedPreview.filter((f) => !f.ok).length} {t('skipped')}
+              {displayedPreview[0]?.parsed ? (
+                formatCount(displayedPreview.length, 'file')
+              ) : (
+                <>
+                  {displayedPreview.filter((f) => f.ok).length}
+                  {t(' ok · ')}
+                  {displayedPreview.filter((f) => !f.ok).length} {t('skipped')}
+                </>
+              )}
             </span>
           </div>
           <div style={{ maxHeight: 260, overflow: 'auto' }}>
@@ -692,7 +722,14 @@ export function IndexingView({ collections, onRefresh }: IndexingViewProps) {
                 >
                   {f.name}
                 </span>
-                <span className="ingest-preview-note">{t(f.note || (f.ok ? '' : 'skipped'))}</span>
+                <span className="ingest-preview-note">
+                  {[
+                    parsedPreviewLabel(f.parsed),
+                    f.note ? t(f.note) : f.ok || f.parsed ? '' : t('skipped'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               </div>
             ))}
           </div>

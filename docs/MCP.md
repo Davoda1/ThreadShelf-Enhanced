@@ -10,7 +10,7 @@ MCP is useful when you want Cursor, Claude Desktop, or another MCP-aware client 
 - Authentication: none
 - Language: TypeScript
 - License: MIT
-- Runtime: Node.js 24+; the setup pins project-local Node.js 26.13.0 LTS
+- Runtime: Node.js 24+; the setup pins project-local Node.js 26.15.0 LTS
 - Install: clone the repository and run `npm ci`
 - Start: `npm run mcp`
 - Data location: local LanceDB / ThreadShelf archive
@@ -71,7 +71,7 @@ Use the Enhanced repository or release source for this guide.
 For Linux x64, the built stdio entry point can be started without global Node/npm:
 
 ```bash
-.local/node-v26.13.0-linux-x64/bin/node dist/mcp/server.js
+.local/node-v26.15.0-linux-x64/bin/node dist/mcp/server.js
 ```
 
 If ThreadShelf is already installed, start the server from the repository root:
@@ -137,8 +137,8 @@ Different clients use slightly different config files, but the shape usually loo
 For the project-local installation, prefer the absolute path to its local
 Node executable as `command`, with the absolute built `dist/mcp/server.js` path
 as its sole argument. On Windows the executable is
-`.local/node-v26.13.0-win-x64/node.exe`; on Linux x64 it is
-`.local/node-v26.13.0-linux-x64/bin/node`. This also works for clients without
+`.local/node-v26.15.0-win-x64/node.exe`; on Linux x64 it is
+`.local/node-v26.15.0-linux-x64/bin/node`. This also works for clients without
 `cwd` and avoids relying on a global Node version. The built entry point is
 created by the setup script.
 

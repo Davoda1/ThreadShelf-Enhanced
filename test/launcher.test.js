@@ -29,7 +29,7 @@ const environment = (overrides = {}) => {
 };
 const run = (file, args = [], overrides = {}, cwd) =>
   spawnSync('bash', [file, ...args], { env: environment(overrides), encoding: 'utf8', cwd });
-const installation = async (t, version = '26.13.0') => {
+const installation = async (t, version = '26.15.0') => {
   const temporary = await mkdtemp(join(tmpdir(), 'enhanced-launcher-'));
   t.after(() => rm(temporary, { recursive: true, force: true }));
   const root = join(temporary, 'installed app');

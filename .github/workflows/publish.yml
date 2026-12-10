@@ -98,22 +98,19 @@ jobs:
           checksum_bytes = ''.join(checksum_lines).encode('ascii')
           if Path('release/SHA256SUM.txt').read_bytes() != checksum_bytes:
               raise SystemExit('Consolidated source checksums do not match both archives.')
-          lines = [f'# ThreadShelf Enhanced {version}', '',
-                   'Improved ChatGPT and Grok archive rendering, VeniceAI citations and safe HTML formatting.', '',
-                   '- Bounded Grok card rendering with explicit same-message reference binding, safe saved links, controlled images and passive archived actions.',
-                   '- Expanded ChatGPT citation metadata, navigation lists and file-citation chips, retaining exact IDs, file ranges and original source.',
-                   '- Supported literal Chart.js charts and task fences, including area and doughnut charts, with readable fallbacks for unsupported semantics.',
-                   '- Theme-aware soft-square VeniceAI ^number^ labels without invented source URLs; code, escapes and math retain their source.',
-                   '- Inert HTML formatting and allowlisted text CSS in user and response bubbles; unsupported or unsafe markup remains visible source.',
-                   '- Original messages, whole-message copy, exports, rich/basic preferences, image-loading controls and existing code/SVG tools remain available.', '',
-                   'Existing archives, vectors, identities and Local Suite APIs remain compatible. No reimport or re-embedding is required.', '',
-                   'Extract either source archive and follow README.md. Setup installs Node 26.13.0 LTS and npm 12.2.1 locally.', '',
-                   'Before upgrading, stop all server, MCP, importer and watcher processes. Keep the complete stopped backup and follow docs/MIGRATION.md. Upgrade all writers together.', '',
-                   'Speech starts disabled and no voice models or runtimes are included in source. Review downloads explicitly in Settings.', '',
-                   'See CHANGELOG.md, docs/RENDERING-1.4.2.md, docs/SAFE-HTML-RENDERING.md, THIRD_PARTY_NOTICES.md and docs/ENHANCED_COMPATIBILITY.md for changes, licensing and limits.', '',
-                   'Published only after dependency security, Linux/Windows functional and source-packaging checks pass.',
-                   'Use the single SHA256SUM.txt asset to verify both source archives.', '',
-                   '## SHA-256', '', '```text']
+          headings = Path('CHANGELOG.md').read_text(encoding='utf-8').splitlines()
+          prefix = f'## ThreadShelf Enhanced {version} — '
+          matches = [i for i, line in enumerate(headings) if line.startswith(prefix)]
+          if len(matches) != 1:
+              raise SystemExit('Expected one changelog entry for the tagged application version.')
+          start = matches[0] + 1
+          end = next((i for i in range(start, len(headings)) if headings[i].startswith('## ')), len(headings))
+          entry = '\n'.join(headings[start:end]).strip()
+          if not entry:
+              raise SystemExit('The versioned changelog entry is empty.')
+          lines = [f'# ThreadShelf Enhanced {version}', '', entry, '',
+                   'Extract either source archive and follow README.md. For an existing installation, stop all writers, keep a complete backup and follow docs/MIGRATION.md.', '',
+                   'Verify both source archives against the SHA256SUM.txt asset.', '', '## SHA-256', '', '```text']
           lines.extend(line.rstrip('\n') for line in checksum_lines)
           lines.extend(['```', ''])
           (Path(os.environ['RUNNER_TEMP']) / 'threadshelf-release-notes.md').write_text('\n'.join(lines))

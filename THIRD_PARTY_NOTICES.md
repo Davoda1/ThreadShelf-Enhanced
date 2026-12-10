@@ -40,3 +40,18 @@ and adjacent retained licenses. Optional downloaded models/runtime components
 have their own licenses and notices; they are not all MIT. Pocket model/voice
 notices, Kokoro Apache-2.0 and GPL eSpeak/phonemizer corresponding sources remain
 part of the reviewed optional asset install, not the application source archive.
+
+
+The offline diagram renderer includes the EPL-2.0 ELK layout engine. The
+matching source, upstream copyright notices and licenses are available in
+[renderer source and notices](client/src/enhanced-renderer/licenses/NESTED-BUNDLE-PROVENANCE.md).
+The offline icon catalogue includes geometry from Lucide and Feather (ISC and
+MIT) and OpenAI Apps SDK UI (MIT, copyright 2025 OpenAI). Other recorded native and
+vendor icon names retain a readable text representation. The
+[icon source record](client/src/enhanced-renderer/licenses/ICON-SOURCES.md)
+identifies the matching packages, third-party notices and scope of each attribution.
+
+The externalized Transformers.js runtime retains the original Apache-2.0
+license and source. Microsoft ONNX Runtime packages retain their original
+MIT and third-party notices. See the [runtime source and build records](vendor/transformers/README.md)
+and [optional speech CPU notices](tts/cpu/support/common/licenses/CPU-THIRD-PARTY-NOTICES.txt).

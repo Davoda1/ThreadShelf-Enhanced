@@ -58,6 +58,7 @@ def main():
                 or any(p.startswith(('.threadshelf', '.lancedb', '.uploads', '.migration-stage-', '.tmp-')) for p in lower_parts)
                 or '.collections.json' in lower_parts
                 or any((p == '.env' or p.startswith('.env.')) and path != '.env.example' for p in lower_parts)
+                or (path.lower().endswith('.tgz') and path != 'vendor/transformers/transformers-4.3.2-onnx-1.31.1.tgz')
                 or path.lower().endswith(forbidden_suffixes)):
             raise SystemExit(f'Refusing private, generated or unsafe release path: {path}')
         if kind != 'blob' or mode not in ('100644', '100755'):

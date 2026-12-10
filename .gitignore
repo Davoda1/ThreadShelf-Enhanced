@@ -63,6 +63,7 @@ data/
 !package.json
 !package-lock.json
 !client/src/enhanced-renderer/licenses/dependencies.json
+!scripts/viewer-icon-extraction-map.json
 !scripts/renderer-build/package.json
 !scripts/renderer-build/package-lock.json
 !tsconfig.json
@@ -102,3 +103,7 @@ __pycache__/
 # Public, reviewed speech manifests and synthetic benchmark.
 !tts/cpu/*-manifest.json
 !docs/benchmarks/search-1.4.0-synthetic-100k.json
+
+!vendor/transformers/build-report.json
+!vendor/transformers/source-lock.json
+!vendor/transformers/package-template.json

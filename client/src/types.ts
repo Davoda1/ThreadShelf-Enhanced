@@ -124,7 +124,8 @@ export interface ArchiveInsights {
 export interface ThreadTurn {
   readonly raw?: unknown;
   readonly metadata?: Record<string, unknown>;
-  readonly assets?: readonly { url: string; label?: string; source?: string }[];
+  readonly assets?: readonly { url: string; label?: string; source?: string; query?: string; ref?: string; ref_id?: string }[];
+  readonly unavailableAssets?: boolean;
   readonly user?: string;
   readonly thinking?: string;
   readonly ai?: string;
@@ -196,7 +197,15 @@ export interface StatusMessage {
   readonly text: string;
 }
 
+export interface ParsedExportPreview {
+  readonly sourceFile: string;
+  readonly providers: string[];
+  readonly conversations: number;
+  readonly status: 'parsed' | 'partial' | 'invalid' | 'unsupported' | 'empty' | 'deferred';
+}
+
 export interface FilePreview {
+  readonly parsed?: Pick<ParsedExportPreview, 'providers' | 'conversations' | 'status'>;
   readonly name: string;
   readonly ok: boolean;
   readonly note?: string;

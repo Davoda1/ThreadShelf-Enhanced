@@ -1,0 +1,23 @@
+.enhanced-markdown .has-open-html-preview {
+  overflow: hidden;
+}
+.enhanced-markdown pre > iframe.code-html-preview {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  box-sizing: border-box;
+  background: transparent;
+  color-scheme: normal;
+}
+.enhanced-markdown .code-html-preview-note {
+  display: block;
+  white-space: normal;
+  padding: .35em .75em;
+  border-block-start: 1px solid var(--border-0);
+  color: var(--text-2);
+  font: var(--fs-meta)/1.4 var(--font-sans);
+}

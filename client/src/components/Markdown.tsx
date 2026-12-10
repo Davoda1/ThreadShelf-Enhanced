@@ -3,11 +3,12 @@ import {
   mountMarkdown,
   configureMarkdownImages,
   type ArchivedImageAsset,
+  type ArchiveContext,
 } from '../enhanced-renderer/renderer.js';
 import { setRendererLocale } from '../enhanced-renderer/locale.js';
 import { useUIStore } from '../store';
 import { jsonResponseMarkdown } from '../json-response.js';
-import { queryHighlightRegex, splitHighlightedText } from '../utils';
+import { queryHighlightRegex } from '../utils';
 import '../enhanced-renderer/enhanced-markdown.css';
 
 interface MarkdownProps {
@@ -15,35 +16,44 @@ interface MarkdownProps {
   readonly className?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly raw?: unknown;
+  readonly turn?: object;
+  readonly resolveContext?: (turn: object) => ArchiveContext;
   readonly assets?: readonly ArchivedImageAsset[];
+  readonly unavailableAssets?: boolean;
   readonly role?: 'user' | 'thinking' | 'ai';
   readonly collapsed?: boolean;
   readonly collection?: string;
   /** Search targets and live responses may render immediately. */
   readonly eager?: boolean;
-  /** Keep search-hit emphasis when a raw JSON match is displayed as code. */
-  readonly codeHighlightQuery?: string;
+  /** Highlight visible source text when a search opens this turn. */
+  readonly highlightQuery?: string;
 }
 
-function highlightCodeMatches(root: HTMLElement, query: string) {
+function highlightMatches(root: HTMLElement, query: string) {
   const regex = queryHighlightRegex(query);
   if (!regex) return;
-  for (const code of root.querySelectorAll('pre code')) {
-    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-    for (const node of nodes) {
-      if (!regex.test(node.data)) continue;
-      const fragment = document.createDocumentFragment();
-      for (const part of splitHighlightedText(node.data, query)) {
-        if (regex.test(part)) {
-          const mark = document.createElement('mark');
-          mark.textContent = part;
-          fragment.append(mark);
-        } else fragment.append(document.createTextNode(part));
-      }
-      node.replaceWith(fragment);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (
+      !node.parentElement?.closest(
+        'button, input, select, textarea, svg, math, mark, mjx-container, .code-block-titlebar, [aria-hidden="true"]',
+      ) &&
+      regex.test(node.data)
+    )
+      nodes.push(node);
+  }
+  for (const node of nodes) {
+    const fragment = document.createDocumentFragment();
+    for (const [index, part] of node.data.split(regex).entries()) {
+      if (index % 2) {
+        const mark = document.createElement('mark');
+        mark.textContent = part;
+        fragment.append(mark);
+      } else fragment.append(document.createTextNode(part));
     }
+    node.replaceWith(fragment);
   }
 }
 
@@ -89,12 +99,15 @@ export function Markdown({
   className,
   metadata,
   raw,
+  turn,
+  resolveContext,
   assets,
+  unavailableAssets,
   role: messageRole,
   collapsed = false,
   eager = false,
   collection,
-  codeHighlightQuery,
+  highlightQuery,
 }: MarkdownProps) {
   const role = messageRole ?? 'ai';
   const root = useRef<HTMLDivElement>(null);
@@ -141,14 +154,20 @@ export function Markdown({
     const unmount = mountMarkdown(root.current, displayed, {
       metadata,
       raw,
+      archiveContext: rich && !collapsed && turn ? resolveContext?.(turn) : undefined,
       assets: collapsed ? undefined : assets,
+      unavailableAssets: !collapsed && unavailableAssets,
+      // A remount for code presentation or search highlights also creates new
+      // image controllers. Seed those with the current policy. Mode-only
+      // changes configure the existing controllers in the effect below.
+      imageMode: collapsed ? 'click' : useUIStore.getState().imageLoadMode,
       rich: rich && !collapsed,
       collection,
       codeDownloads: display.codeDownloads && !collapsed,
       codeWrap: display.codeWrap,
       codeLineNumbers: display.codeLineNumbers,
     });
-    if (codeHighlightQuery) highlightCodeMatches(root.current, codeHighlightQuery);
+    if (highlightQuery) highlightMatches(root.current, highlightQuery);
     restoreScroll.current?.();
     restoreScroll.current = undefined;
     return unmount;
@@ -156,7 +175,10 @@ export function Markdown({
     displayed,
     metadata,
     raw,
+    turn,
+    resolveContext,
     assets,
+    unavailableAssets,
     rich,
     locale,
     collapsed,
@@ -165,7 +187,7 @@ export function Markdown({
     display.codeDownloads,
     display.codeWrap,
     display.codeLineNumbers,
-    codeHighlightQuery,
+    highlightQuery,
   ]);
   useLayoutEffect(() => {
     if (root.current && ready)
@@ -173,7 +195,7 @@ export function Markdown({
         mode: collapsed ? 'click' : imageLoadMode,
         collection,
       });
-  }, [displayed, metadata, assets, rich, locale, collapsed, ready, collection, imageLoadMode]);
+  }, [collapsed, ready, collection, imageLoadMode]);
   return (
     <div
       ref={root}

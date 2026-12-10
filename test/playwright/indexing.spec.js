@@ -90,6 +90,18 @@ test.describe('Indexing page extras', () => {
           json: {
             collection: url.searchParams.get('collection'),
             files: [`${folder}/${folder.split('/').pop()}.json`],
+            ...(folder === '/demo/new'
+              ? {
+                  details: [
+                    {
+                      sourceFile: folder + '/new.json',
+                      providers: ['openai'],
+                      conversations: 2,
+                      status: 'parsed',
+                    },
+                  ],
+                }
+              : {}),
             duplicates:
               folder === '/demo/initial' ? [{ sourceFile: `${folder}/initial.json` }] : [],
           },
@@ -122,6 +134,7 @@ test.describe('Indexing page extras', () => {
       await usePath.click();
       await expect(appPage.locator('#folderChosenLabel')).toHaveText('1 export files found');
       await expect(appPage.locator('.ingest-preview-name')).toHaveText('new.json');
+      await expect(appPage.locator('.ingest-preview-note')).toHaveText('openai · 2 conversations');
       expect(requests.at(-1)).toEqual({ folder: '/demo/new', collection: 'pw_fixture' });
       delayed.resolve();
       await lateFinished.promise;

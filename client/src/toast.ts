@@ -23,6 +23,8 @@ interface ConfirmState extends ConfirmOptions {
 
 interface ToastStore {
   toasts: Toast[];
+  toastContainer: HTMLElement | null;
+  setToastContainer: (container: HTMLElement | null) => void;
   confirmState: ConfirmState | null;
   pushToast: (text: string, type?: ToastType) => void;
   dismissToast: (id: number) => void;
@@ -35,6 +37,8 @@ const TOAST_TTL = 4000;
 
 export const useToastStore = create<ToastStore>((set, get) => ({
   toasts: [],
+  toastContainer: null,
+  setToastContainer: (toastContainer) => set({ toastContainer }),
   confirmState: null,
 
   pushToast: (text, type = 'info') => {

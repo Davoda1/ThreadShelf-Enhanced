@@ -1,12 +1,12 @@
 # ThreadShelf Enhanced
 
 [![CI](https://github.com/Davoda1/ThreadShelf-Enhanced/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Davoda1/ThreadShelf-Enhanced/actions/workflows/ci.yml)
-[![Version 1.4.2](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Davoda1/ThreadShelf-Enhanced/releases)
+[![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-blue)](https://github.com/Davoda1/ThreadShelf-Enhanced/releases)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/Node.js-24%2B-43853d)](#installation)
 [![Source distribution](https://img.shields.io/badge/distribution-source_ZIP_%2F_TAR.GZ-6f42c1)](https://github.com/Davoda1/ThreadShelf-Enhanced/releases)
 
-Import, search, read and continue AI conversations on your own machine. ThreadShelf Enhanced adds richer rendering, broader export support and responsive layouts to [ThreadShelf v1.3.0](https://github.com/ChrystianSchutz/ThreadShelf/tree/v1.3.0), while preserving its API routes, storage identities and light/dark interface.
+Import, search, read and continue AI conversations on your own machine. ThreadShelf Enhanced maintains its own archive, import jobs, rich reader and desktop-client API. The project originated as a fork of [ThreadShelf v1.3.0](https://github.com/ChrystianSchutz/ThreadShelf/tree/v1.3.0).
 
 [Setup video](#how-to-set-up) · [Installation](#installation) · [Configuration](#configuration) · [Import support](#import-support-and-known-limits) · [Background jobs](docs/IMPORT-JOBS.md) · [Compatibility](docs/ENHANCED_COMPATIBILITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -42,7 +42,19 @@ network downloads. Optional remote AI and speech providers receive the content
 sent to them; local llama.cpp, Strata and installed CPU speech remain available.
 See [security and privacy](SECURITY.md).
 
-## New in 1.4.2
+## New in 1.5.0
+
+- Eligible messages retain their Markdown and saved widgets on first opening across a scheduling pause. Read rich tables, columns and charts within the message width. Supported saved controls work locally in the reader. Expand a long response to reach its remaining text, cards and captions.
+- Read saved image and product carousels in the order supplied by the message. An unavailable image retains a readable label while the rest of the response remains accessible.
+- The default reader includes 2,280 source-verified icon shapes. Installations with a supported standalone export viewer or an existing recognized catalogue can [build a separate local reader](docs/CONVERSATION-DISPLAY.md#optional-complete-icon-catalogue) with all 2,457 shapes. An unavailable shape keeps its saved icon name.
+- Switch eligible HTML documents between their original code and a sandboxed preview. Standalone SVG retains its inert image preview. Whole-turn copy and conversation export preserve original text, including Unicode.
+- Use **Hide intermediate JSON-only AI responses** to shorten a conversation on screen. The setting is off by default. Final JSON responses, fenced examples and the archived conversation remain available.
+- Review recognized official export representations and referenced media with the existing durable import workflow. See [import support](#import-support-and-known-limits).
+- Upgrade all processes sharing a store together. Check retained search results after migration and keep the stopped backup until archive, model and client checks succeed. See [migration](docs/MIGRATION.md).
+
+See [1.5.0 interface examples](docs/extras/README.md#release-150), [conversation display](docs/CONVERSATION-DISPLAY.md), [compatibility](docs/ENHANCED_COMPATIBILITY.md) and [the manual](https://davoda1.github.io/ThreadShelf-Enhanced-Manual/).
+
+## Added in 1.4.2
 
 - **Grok archives:** bounded rendering for saved citation, image, file, artifact
   and other card families, including passive task data and supported literal
@@ -59,8 +71,8 @@ See [security and privacy](SECURITY.md).
   visible source; active content and application hooks are rejected.
 
 Original messages, whole-message copy, exports, image-loading controls and
-rich/basic preferences retain their existing behavior. No reimport or
-re-embedding is required. See [provider rendering](docs/RENDERING-1.4.2.md),
+rich/basic preferences retained their existing behavior in 1.4.2. That
+renderer-only update required no reimport or re-embedding. See [provider rendering](docs/RENDERING-1.4.2.md),
 [safe HTML](docs/SAFE-HTML-RENDERING.md) and [changelog](CHANGELOG.md).
 
 ## Added in 1.4.1
@@ -126,9 +138,9 @@ https://github.com/user-attachments/assets/3018cbe2-b819-45ad-8ada-f3c61d5bfb99
 
 ## Installation
 
-Download the **1.4.2** [source ZIP](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.4.2/ThreadShelf-Enhanced-1.4.2-Source.zip) or [source TAR.GZ](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.4.2/ThreadShelf-Enhanced-1.4.2-Source.tar.gz), with the consolidated [SHA256SUM.txt](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.4.2/SHA256SUM.txt). [All releases](https://github.com/Davoda1/ThreadShelf-Enhanced/releases) remain available. You can also clone the repository's `master` branch. Extract into a writable directory and run setup there. Enhanced is distributed as source; it is not published to npm.
+Download the **1.5.0** [source ZIP](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.5.0/ThreadShelf-Enhanced-1.5.0-Source.zip) or [source TAR.GZ](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.5.0/ThreadShelf-Enhanced-1.5.0-Source.tar.gz), with the consolidated [SHA256SUM.txt](https://github.com/Davoda1/ThreadShelf-Enhanced/releases/download/v1.5.0/SHA256SUM.txt). [All releases](https://github.com/Davoda1/ThreadShelf-Enhanced/releases) remain available. You can also clone the repository's `master` branch. Extract into a writable directory and run setup there. Enhanced is distributed as source; it is not published to npm.
 
-The setup scripts download official **Node 26.13.0 LTS**, verify its SHA-256 against the official checksum list, install **npm 12.2.1** into the project-local runtime, install locked dependencies and build the application. They do not change your global Node installation or shell profile. Administrator access is not required.
+The setup scripts download official **Node 26.15.0 LTS**, verify its SHA-256 against the official checksum list, install **npm 12.2.3** into the project-local runtime, install locked dependencies and build the application. They do not change your global Node installation or shell profile. Administrator access is not required.
 
 ### Linux
 
@@ -179,7 +191,7 @@ Requires x64 or ARM64 Windows and PowerShell.
 For subsequent starts on x64:
 
 ```powershell
-.\.local\node-v26.13.0-win-x64\node.exe dist\src\server.js
+.\.local\node-v26.15.0-win-x64\node.exe dist\src\server.js
 ```
 
 Substitute `arm64` for `x64` on ARM machines. If execution policy blocks a downloaded script, review it and use `Unblock-File .\setup-threadshelf.ps1`; organization-managed policy still applies. See [validation](docs/ENHANCED_VALIDATION.md) for platform verification scope.
@@ -189,8 +201,8 @@ Substitute `arm64` for `x64` on ARM machines. If execution policy blocks a downl
 | Purpose | Bash | PowerShell |
 | --- | --- | --- |
 | Install only the local Node/npm runtime | `--runtime-only` | `-RuntimeOnly` |
-| Select Node | `--node-version 26.13.0` | `-NodeVersion 26.13.0` |
-| Select npm | `--npm-version 12.2.1` | `-NpmVersion 12.2.1` |
+| Select Node | `--node-version 26.15.0` | `-NodeVersion 26.15.0` |
+| Select npm | `--npm-version 12.2.3` | `-NpmVersion 12.2.3` |
 
 Environment overrides are `THREADSHELF_NODE_VERSION` and `THREADSHELF_NPM_VERSION`. Node 24+ is required for lossless JSON numeric-token handling; npm 12 requires Node 24.15+ within the 24.x line. Setup rejects incompatible combinations. The root package explicitly allows the install scripts needed by its pinned dependencies. CPU embeddings are used by default; optional CUDA downloads are skipped unless `ONNXRUNTIME_NODE_INSTALL=cuda12` is set.
 
@@ -253,8 +265,8 @@ LAN CPU playback option remains available as described in [TTS.md](docs/TTS.md).
 
 The adapters support ChatGPT, Claude, Google AI Studio, OpenRouter, selected LM Studio formats, Grok, Meta AI, Gemini/Takeout, Venice, normalized ThreadShelf conversations and supported converted exports. JSON and embedded HTML data are parsed without executing export scripts, and original input files are never rewritten.
 
-- **Duplicate export representations:** a ZIP containing both `conversations.json` and `chat.html` imports both and can create duplicate conversations. Keep one conversation representation per import.
-- **Local image companions:** folder uploads include supported image files. Keep companion paths intact; a server-local folder or ZIP with one conversation representation and its image companions also preserves supported local media.
+- **Official ChatGPT ZIPs:** when same-directory `conversations.json` or numbered JSON and `chat.html` contain the same native conversation identity, Enhanced prefers the JSON record. HTML-only conversations and unrelated exports still import. Separate native and converted copies can have distinct identities.
+- **Local image companions:** folder uploads include supported image files. Preserve companion paths in folders and ZIPs. A supported Google AI Studio Drive image ID can match a unique PNG, JPEG, GIF or WebP filename stem while keeping the message text.
 - **Venice:** native unencrypted version 4 backups are supported; encrypted backups are unsupported.
 - **JSONL:** newline-delimited JSON is unsupported. Use a supported JSON document, HTML export or ZIP.
 - **Skipped files versus failed exports:** unrelated, unsupported and empty auxiliary files are skipped. A recognized but malformed export, failed preparation or no valid conversations prevents destructive collection replacement.
@@ -269,7 +281,7 @@ Stop all server, MCP, importer and watcher processes first. Back up the complete
 For a fresh directory, run setup without starting the server, then use the [verified migration tool](docs/MIGRATION.md):
 
 ```bash
-.local/node-v26.13.0-linux-x64/bin/node scripts/migrate-installation.mjs \
+.local/node-v26.15.0-linux-x64/bin/node scripts/migrate-installation.mjs \
   --stopped --source /path/to/old-installation --target /path/to/new-installation
 ```
 
@@ -277,7 +289,7 @@ Both paths are required. The tool never deletes the source and refuses existing 
 
 Preserve relative layouts and inspect absolute paths, custom data roots and symlinks before removing the old installation. Do not copy old dependencies, local Node binaries or generated builds over the fresh source. Keep the old copy until stored threads, search, media, generation settings and client connections are verified.
 
-All processes sharing the new store must run 1.4.0. Opening old data does not require reimporting exports, although pending index work may recover at startup. Once the new server writes generation metadata, rollback means restoring the stopped backup, not starting an older binary against the changed store. Preserve the server URL and source paths when bookmarks or thread identities depend on them.
+Upgrade every process sharing the writable store to 1.5.0 before resuming imports. Opening old data does not require reimporting exports, although pending index work may recover at startup. Once the new server writes generation metadata, rollback means restoring the stopped backup, not starting an older binary against the changed store. Preserve the server URL and source paths when bookmarks or thread identities depend on them.
 
 Enhanced adds metadata columns while preserving existing normalized turns and identity keys. Compatible Local Suite clients keep their own archive formats; Enhanced does not migrate their databases. Do not install the older Reader pagination patch over Enhanced. The [compatibility matrix](docs/ENHANCED_COMPATIBILITY.md) distinguishes server API checks from desktop and archive behavior.
 

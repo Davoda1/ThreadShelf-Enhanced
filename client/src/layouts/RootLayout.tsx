@@ -147,6 +147,8 @@ export function RootLayout() {
       }
 
       if (e.key === 'Escape') {
+        // A chart inspector or another inner control may already have dismissed itself.
+        if (e.defaultPrevented) return;
         if (cmdkOpen) setCmdkOpen(false);
         else if (newCollOpen) setNewCollOpen(false);
         else if (isThread) router.history.back();

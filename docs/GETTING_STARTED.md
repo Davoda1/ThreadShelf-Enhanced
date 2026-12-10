@@ -13,7 +13,7 @@ Requirements:
 
 - Node.js 24 or newer and a compatible npm version.
 - Or use the setup scripts from the [Enhanced setup guide](../README.md#installation),
-  which install a project-local Node 26.13.0 LTS and npm 12.2.1.
+  which install a project-local Node 26.15.0 LTS and npm 12.2.3.
 - For an existing installation, follow the [migration guide](MIGRATION.md).
 
 The Linux Node runtime requires compatible system C/C++ libraries, including
@@ -89,7 +89,7 @@ Supported inputs are JSON exports from:
 Enhanced also supports the documented Meta AI, Gemini/Takeout, unencrypted Venice,
 normalized ThreadShelf and converted JSON/HTML/ZIP inputs. See the
 [compatibility contract](ENHANCED_COMPATIBILITY.md) for exact limits, including
-ZIP duplicates, image companions and unsupported JSONL or encrypted backups.
+official ZIP representation selection, image companions and unsupported JSONL or encrypted backups.
 
 The app skips known account metadata files such as `users.json`, `projects.json`,
 and `message_feedback.json`.

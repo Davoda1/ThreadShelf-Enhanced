@@ -1,0 +1,26 @@
+{@body const proofs = [
+  {name:"Proof scan",desc:"Compare the printed proof with the approved artwork."},
+  {name:"Paper stock",desc:"Verify the paper weight against the job sheet."},
+  {name:"Registration",desc:"Check that the colour targets align."},
+  {name:"Colour balance",desc:"Compare the printed control strip with the reference."},
+  {name:"Trim marks",desc:"Confirm that each trim mark clears the finished page."},
+  {name:"Page order",desc:"Follow the pagination through the folded sample."},
+  {name:"Sign-off",desc:"Record approval before starting the print run."}
+]}
+{@body const [inspected, setInspected] = DIL.useState([])}
+<card gap={3}>
+  <row>
+    <title size="md">Print inspection</title>
+    <spacer/>
+    <caption>{inspected.length} / {proofs.length}</caption>
+  </row>
+  <box height="6px" radius="full" background="surface-tertiary" clip={true}>
+    <box height="6px" radius="full" background="#269b65" width={`${inspected.length / proofs.length * 100}%`}/>
+  </box>
+  {#each proofs as proof, index}
+    <checkbox key={index} checked={inspected.includes(index)} onChange={selected => setInspected(previous => selected ? [...previous, index] : previous.filter(entry => entry !== index))}>
+      **{proof.name}**
+      <caption>{proof.desc}</caption>
+    </checkbox>
+  {/each}
+</card>

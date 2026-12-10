@@ -5,7 +5,7 @@ import apiRouter from './routes/index.js';
 import { requireLocalOrigin } from './routes/local-origin.js';
 import { createLocalApiRouter } from './routes/local-api.js';
 import { startLocalApiNetworkListener, stopLocalApiNetworkListener } from './local-api-network.js';
-import { dataDir, packagePath } from './paths.js';
+import { clientAssetPath, dataDir, packagePath } from './paths.js';
 import { startIndexRecovery } from './store.js';
 import { withServerInstance } from './indexing-coordinator.js';
 import { startImportJobs } from './import-jobs.js';
@@ -29,7 +29,7 @@ app.use(express.json({ limit: '512kb' }));
 
 // Package assets resolve against the installed module, never process.cwd():
 // `npx threadshelf` runs from whatever directory the user happens to be in.
-const PUBLIC = packagePath('public');
+const PUBLIC = clientAssetPath();
 app.use(express.static(PUBLIC));
 // Serve the browser-console export scripts so the UI can offer a "copy script"
 // button (e.g. the OpenRouter exporter). Read-only static files.

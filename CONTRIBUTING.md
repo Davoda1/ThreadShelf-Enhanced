@@ -8,7 +8,7 @@ feature discussions. Follow [SECURITY.md](SECURITY.md) for vulnerabilities.
 ## Development setup
 
 Use Node 24+ and a compatible npm version. The setup scripts install the pinned
-project-local Node 26.13.0/npm 12.2.1 runtime and build the application; see the
+project-local Node 26.15.0/npm 12.2.3 runtime and build the application; see the
 [installation guide](README.md#installation).
 
 With Node/npm available in your shell:
@@ -39,6 +39,7 @@ behavior changes:
 | `npm run build:server` | Compiled server and MCP output |
 | `npm run check` | Dependency security, repository hygiene, lint, TypeScript, unit, integration, UI build and browser checks |
 | `python3 test/source-release.test.py` | Source archive contents, permissions, exclusions and reproducibility (use `python` on Windows) |
+| `python3 test/viewer-icon-extraction.test.py` | Synthetic viewer extraction, input validation and safe output handling (use `python` on Windows) |
 
 Install the browser once with `npx playwright install chromium`. Integration
 tests use temporary stores; never redirect them to a live archive. Report which

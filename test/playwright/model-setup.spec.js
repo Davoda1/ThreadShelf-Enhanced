@@ -412,6 +412,22 @@ test.describe('Model catalog browser', () => {
         finishDownload();
       }
       await expect(quant).toBeEnabled();
+      const confirmation = appPage
+        .locator('.toast[data-type="success"]')
+        .filter({ hasText: 'Q4_K_M' })
+        .last();
+      await expect(confirmation).toBeVisible();
+      const [notice, close] = await Promise.all([confirmation.boundingBox(), footer.boundingBox()]);
+      const overlap =
+        notice.x < close.x + close.width &&
+        notice.x + notice.width > close.x &&
+        notice.y < close.y + close.height &&
+        notice.y + notice.height > close.y;
+      expect(overlap, `${locale}: download confirmation covers the Close button`).toBe(false);
+      if (locale === 'en') {
+        await confirmation.click();
+        await expect(confirmation).toHaveCount(0);
+      }
       await footer.click();
       await expect(dialog).toHaveCount(0);
     }

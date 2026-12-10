@@ -170,11 +170,11 @@ describe('buildThreadMarkdown extra shapes', () => {
     assert.ok(!markdown.includes('Response'));
   });
 
-  it('renders an ai-only thread and trims turn text', () => {
-    const markdown = buildThreadMarkdown('Answer', [{ ai: '  final answer  ' }]);
+  it('preserves Markdown indentation, fenced blank lines and trailing spaces in a turn', () => {
+    const source = '    indented code\n\n```text\nline one\n\n\nline four\n```\nkeep two spaces  ';
+    const markdown = buildThreadMarkdown('Answer', [{ ai: source }]);
     assert.ok(markdown.includes('Response'));
-    assert.ok(markdown.includes('\nfinal answer\n'));
-    assert.ok(!markdown.includes('  final answer  '));
+    assert.ok(markdown.endsWith(source + '\n'));
   });
 
   it('uses role field presence even when the selected text is empty', () => {

@@ -1,5 +1,6 @@
 export type ConversationDisplayPreferences = {
   jsonVisibility: 'show-all' | 'hide-empty' | 'hide-all';
+  hideIntermediateJson: boolean;
   jsonAsCode: boolean;
   codeDownloads: boolean;
   codeWrap: boolean;
@@ -8,6 +9,7 @@ export type ConversationDisplayPreferences = {
 
 export const DEFAULT_CONVERSATION_DISPLAY: Readonly<ConversationDisplayPreferences> = {
   jsonVisibility: 'hide-empty',
+  hideIntermediateJson: false,
   jsonAsCode: true,
   codeDownloads: true,
   codeWrap: false,
@@ -27,6 +29,7 @@ export function normalizeConversationDisplay(value: unknown): ConversationDispla
       saved.jsonVisibility === 'hide-all'
         ? saved.jsonVisibility
         : DEFAULT_CONVERSATION_DISPLAY.jsonVisibility,
+    hideIntermediateJson: saved.hideIntermediateJson === true,
     jsonAsCode:
       typeof saved.jsonAsCode === 'boolean'
         ? saved.jsonAsCode

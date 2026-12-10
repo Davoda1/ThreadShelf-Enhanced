@@ -1,9 +1,15 @@
+import {
+  MODEL_DIGESTS,
+  MODEL_REVISION,
+  loadWithCacheRetry,
+  seedPinnedModelCache,
+} from './embedding-cache.js';
 import { dataPath } from './paths.js';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 interface PipelineOutput {
   readonly data: Float32Array;
@@ -17,13 +23,9 @@ type Pipeline = (
 
 const MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 const DIMENSION = 384;
-const MODEL_FILES = [
-  'config.json',
-  'tokenizer_config.json',
-  'tokenizer.json',
-  'onnx/model_quantized.onnx',
-];
-const modelRoot = () => join(process.env.THREADSHELF_MODEL_CACHE || dataPath('modelCache'), MODEL);
+const MODEL_FILES = Object.keys(MODEL_DIGESTS);
+const cacheRoot = () => process.env.THREADSHELF_MODEL_CACHE || dataPath('modelCache');
+const modelRoot = () => join(cacheRoot(), MODEL, MODEL_REVISION);
 const fileSignatures = async () =>
   Promise.all(
     MODEL_FILES.map(async (name) => {
@@ -74,6 +76,8 @@ const fingerprintModel = async (beforeLoad: readonly (string | undefined)[]): Pr
   const hash = createHash('sha256').update(
     JSON.stringify({
       model: MODEL,
+      revision: MODEL_REVISION,
+      maxTokens: 512,
       dimension: DIMENSION,
       dtype: 'q8',
       pooling: 'mean',
@@ -100,15 +104,19 @@ export const getDimension = (): number => {
 
 const loadPipeline = async (): Promise<{ pipeline: Pipeline; identity: string }> => {
   const { env, pipeline } = await import('@huggingface/transformers');
-  // Transformers.js caches model weights inside its own node_modules folder by
-  // default. For an `npx threadshelf` install that directory is disposable, so
-  // the ~50 MB model would be re-downloaded on every run. Keep it with the
-  // user's data instead.
-  env.cacheDir = process.env.THREADSHELF_MODEL_CACHE || dataPath('modelCache');
+  env.cacheDir = cacheRoot();
+  // Transformers also makes metadata probes that do not receive pipeline options.
+  env.remotePathTemplate = `{model}/resolve/${MODEL_REVISION}/`;
+  await seedPinnedModelCache(join(cacheRoot(), MODEL));
   const beforeLoad = await fileSignatures();
+  const completeCache = beforeLoad.every(Boolean);
+  // With a complete cache, metadata discovery and inference use the same local files.
+  const source = completeCache ? resolve(modelRoot()) : MODEL;
   const lastPercent = new Map<string, number>();
-  const loaded = (await pipeline('feature-extraction', MODEL, {
+  const loaded = (await pipeline('feature-extraction', source, {
+    local_files_only: completeCache,
     dtype: 'q8',
+    revision: MODEL_REVISION,
     progress_callback: (p: unknown) => {
       const info = p as { status?: string; file?: string; progress?: number };
       if (info.status === 'progress' && typeof info.progress === 'number') {
@@ -126,7 +134,7 @@ const loadPipeline = async (): Promise<{ pipeline: Pipeline; identity: string }>
 
 let sharedPipeline: ReturnType<typeof loadPipeline> | undefined;
 const loadedPipeline = () =>
-  (sharedPipeline ??= loadPipeline().catch((error) => {
+  (sharedPipeline ??= loadWithCacheRetry(cacheRoot(), loadPipeline).catch((error) => {
     sharedPipeline = undefined;
     throw error;
   }));

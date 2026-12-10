@@ -4,31 +4,66 @@
  */
 import { marked } from 'marked';
 import { safeImageUrl } from './images.js';
+import { parseArchivedForm } from './rich-form-models.js';
+import { savedWrapperOpening, savedWrapperRanges, savedWrapperNode, savedBrowserStatus } from './rich-export-blocks.js';
 import { grokAt, grokFenceAt } from './grok-renderer.js';
+import { parseLocalExpression, resolveLocalExpression } from './rich-expressions.js';
+import { productFieldBinding } from './rich-products.js';
+import { SAFE_HTML_TAGS } from './safe-html.js';
 
 export const RICH_LIMITS = Object.freeze({
   message: 2 * 1024 * 1024, span: 256 * 1024, depth: 24, nodes: 4096,
   values: 20000, string: 32768, iterations: 512, array: 512,
   output: 1024 * 1024, fragments: 256, operations: 1000000, milliseconds: 300,
 });
-const TAGS = new Set(['box', 'row', 'text', 'title', 'caption', 'divider', 'icon', 'grid', 'grid-item', 'Entity', 'AsyncImage', 'AsyncImageGroup', 'Chart', 'Cite', 'Link', 'svg']);
+const TAGS = new Set(['card', 'spacer', 'box', 'row', 'text', 'title', 'caption', 'badge', 'slider', 'divider', 'icon', 'grid', 'grid-item', 'table', 'table-row', 'table-cell', 'list', 'list-item', 'label', 'Entity', 'AsyncImage', 'AsyncImageGroup', 'Chart', 'Cite', 'Link', 'svg']);
 const GROK_TAGS = new Set(['grok:render','grok:richcontent','grok','grok-card','grok-card-list','grok-generated-images','grok-file-card-group','xaiArtifact','xai:tool_usage_card','image-card','file-mention']);
-const INLINE = new Set(['Entity', 'Cite', 'Link', 'icon']);
+const INLINE = new Set(['Entity', 'Cite', 'Link', 'icon', 'badge']);
 const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor']);
 const ENUMS = Object.freeze({
-  align: ['start', 'center', 'end', 'stretch'], justify: ['start', 'center', 'end', 'between'],
+  align: ['start', 'center', 'end', 'stretch', 'baseline'], justify: ['start', 'center', 'end', 'between'],
   direction: ['row', 'column'], wrap: ['wrap', 'nowrap'], radius: ['2xs', 'xs', 'sm', 'md', 'lg', 'xl', 'full'],
+  marker: ['number'], connector: ['solid'],
   weight: ['normal', 'medium', 'semibold', 'bold'], textAlign: ['start', 'left', 'center', 'right', 'end'],
   color: ['default', 'secondary', 'tertiary', 'subtle', 'success', 'info', 'warning', 'danger', 'error'],
 });
 const PROPS = Object.freeze({
-  box: ['gap', 'width', 'height', 'size', 'minWidth', 'align', 'flex', 'border', 'radius', 'padding', 'justify', 'background', 'clip', 'direction'],
-  row: ['align', 'gap', 'justify', 'wrap'], text: ['color', 'size', 'weight', 'tabularNums', 'textAlign'],
-  title: ['size', 'color', 'tabularNums'], caption: ['textAlign'], divider: ['color'], grid: ['columns', 'gap'],
-  'grid-item': [], icon: ['name', 'color', 'size', 'inline'], Entity: ['category', 'value', 'disambig'],
+  card: ['gap'], spacer: [],
+  box: ['key', 'gap', 'width', 'height', 'size', 'minWidth', 'align', 'flex', 'border', 'radius', 'padding', 'justify', 'background', 'clip', 'direction'],
+  row: ['key', 'align', 'gap', 'justify', 'wrap', 'width', 'height'], text: ['color', 'size', 'weight', 'tabularNums', 'textAlign', 'lineThrough'],
+  badge: ['color'], slider: ['min', 'max', 'step', 'value', 'onChange', 'marks'],
+  title: ['size', 'color', 'tabularNums'], caption: ['textAlign'], divider: ['color'], grid: ['columns', 'rows', 'gap', 'rowGap', 'columnGap'],
+  'grid-item': ['colSpan', 'rowSpan'], table: [], 'table-row': [],
+  'table-cell': ['align','verticalAlign','colSpan','rowSpan','width','padding'], list: ['marker', 'connector', 'gap'], 'list-item': [], label: [], icon: ['name', 'color', 'size', 'inline', 'weight'], Entity: ['category', 'value', 'disambig', 'ref'],
   Link: ['url', 'title'], Cite: ['ref', 'refs'], Chart: ['content'],
-  AsyncImage: ['query', 'src', 'url', 'aspectRatio', 'width', 'maxWidth'], AsyncImageGroup: ['query', 'aspectRatio', 'layout'],
+  AsyncImage: ['query', 'ref', 'src', 'url', 'aspectRatio', 'width', 'maxWidth', 'fit'], AsyncImageGroup: ['query', 'aspectRatio', 'layout'],
 });
+const localControlProps = Object.freeze({
+  button: ['onClick','disabled'], input: ['value','onChange','placeholder','disabled'],
+  checkbox: ['checked','onChange','label','disabled'], textarea: ['value','onChange','placeholder','disabled'],
+});
+function localControlTag(source, position) {
+  return source.slice(position, position + 16).match(/^<(button|input|textarea|checkbox)(?=[\s/>])/)?.[1];
+}
+function boundedState(value) {
+  return (Number.isFinite(value) && Math.abs(value) <= 1000000) || typeof value === 'boolean' ||
+    (typeof value === 'string' && value.length <= 4096);
+}
+function localControlBinding(key, source, b) {
+  if (key === 'onClick') {
+    const call = /^\(\s*\)\s*=>\s*([A-Za-z_]\w*)\s*\(([\s\S]+)\)$/.exec(source.trim());
+    if (!call) fail('Expected a local setter call');
+    keyCheck(call[1]);
+    return {expression:'local-click', setter:call[1], value:expression(call[2], b)};
+  }
+  const change = /^(?:\(\s*([A-Za-z_]\w*)\s*\)|([A-Za-z_]\w*))\s*=>\s*([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*\)$/.exec(source.trim());
+  if (change) {
+    if ((change[1] ?? change[2]) !== change[4]) fail('Expected the supplied control value');
+    keyCheck(change[3]);
+    return {expression:'binding', path:[change[3]]};
+  }
+  return expression(source, b);
+}
 const own = (value, key) => value !== null && typeof value === 'object' && Object.hasOwn(value, key);
 const plainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [null, Object.prototype].includes(Object.getPrototypeOf(value));
 const fail = (message) => { throw new SyntaxError(message); };
@@ -43,6 +78,44 @@ function tick(b, kind, amount = 1) {
 }
 function depthCheck(depth) { if (depth > RICH_LIMITS.depth) fail('Rich content nesting limit exceeded'); }
 function keyCheck(key) { if (FORBIDDEN.has(key)) fail('Forbidden property'); }
+
+// Local bindings can share nested data. Never serialize that graph merely to
+// measure it: a short sequence of aliases can expand exponentially in JSON.
+// Charge each emitted value before descending, without constructing output.
+function countAttributeOutput(value, b, depth = 0, active = new WeakSet()) {
+  depthCheck(depth); tick(b);
+  if (value === null) { tick(b, 'output', 4); return; }
+  if (typeof value === 'boolean') { tick(b, 'output', value ? 4 : 5); return; }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) fail('Non-finite attribute value');
+    tick(b, 'output', String(value).length); return;
+  }
+  if (typeof value === 'string') {
+    if (value.length > RICH_LIMITS.string) fail('Literal string limit exceeded');
+    let length = 2;
+    for (let i = 0; i < value.length; i++) {
+      tick(b); const code = value.charCodeAt(i);
+      if (code === 34 || code === 92 || [8, 9, 10, 12, 13].includes(code)) length += 2;
+      else if (code < 32) length += 6;
+      else if (code >= 0xd800 && code <= 0xdbff && value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff) { length += 2; i++; }
+      else if (code >= 0xd800 && code <= 0xdfff) length += 6;
+      else length++;
+    }
+    tick(b, 'output', length); return;
+  }
+  if (!(Array.isArray(value) || plainRecord(value)) || active.has(value)) fail('Invalid local attribute data');
+  const keys = Object.keys(value);
+  if (keys.length > RICH_LIMITS.array || (Array.isArray(value) && value.length > RICH_LIMITS.array)) fail('Attribute data limit exceeded');
+  active.add(value); tick(b, 'output', 2 + Math.max(0, keys.length - 1));
+  for (const key of keys) {
+    keyCheck(key);
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, 'value')) fail('Accessor is not local data');
+    if (!Array.isArray(value)) { countAttributeOutput(key, b, depth + 1, active); tick(b, 'output', 1); }
+    countAttributeOutput(descriptor.value, b, depth + 1, active);
+  }
+  active.delete(value);
+}
 
 class LiteralParser {
   constructor(source, b) { this.source = source; this.pos = 0; this.b = b; }
@@ -119,38 +192,11 @@ export function parseLiteral(source, sharedBudget) {
   const result = parser.value(); parser.ws(); if (parser.pos !== s.length) fail('Expressions are not literal data');
   return result;
 }
-function binding(source) {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(source)) fail('Unsupported binding');
-  const path = source.split('.'); path.forEach(keyCheck); return { expression: 'binding', path };
-}
 function expression(source, b) {
-  const s = source.trim();
-  if (/^(?:[[{'"-]|\d|true\b|false\b|null\b)/.test(s)) return { expression: 'literal', value: parseLiteral(s, b) };
-  return binding(s);
+  return parseLocalExpression(source, { limits: RICH_LIMITS, tick: (kind, amount) => tick(b, kind, amount), depthCheck });
 }
-function resolve(expr, env) {
-  if (expr.expression === 'literal') return expr.value;
-  let value = env;
-  for (const key of expr.path) {
-    keyCheck(key); if (!plainRecord(value) || !own(value, key)) fail('Binding is not a local own property');
-    value = value[key];
-  }
-  return value;
-}
-function condition(source, b) {
-  const match = source.match(/^(.+?)\s*(===|!==|==|!=|<=|>=|<|>)\s*(.+)$/);
-  if (!match) fail('Unsupported condition');
-  return { left: expression(match[1], b), operator: match[2], right: expression(match[3], b) };
-}
-function compare(c, env) {
-  const a = resolve(c.left, env), b = resolve(c.right, env);
-  if (!['number', 'string', 'boolean'].includes(typeof a) || typeof a !== typeof b) fail('Condition operands must share a primitive type');
-  switch (c.operator) {
-    case '==': case '===': return a === b;
-    case '!=': case '!==': return a !== b;
-    case '<': return a < b; case '>': return a > b; case '<=': return a <= b; case '>=': return a >= b;
-    default: return false;
-  }
+function resolve(expr, env, b) {
+  return resolveLocalExpression(expr, env, { limits: RICH_LIMITS, tick: (kind, amount) => tick(b, kind, amount), depthCheck });
 }
 export function safeRichUrl(value) {
   // eslint-disable-next-line no-control-regex -- Reject control characters in archive URLs.
@@ -162,16 +208,73 @@ function dimensions(value) {
   const m = value.match(/^(\d+(?:\.\d+)?)(px|%)$/);
   return !!m && Number(m[1]) <= (m[2] === '%' ? 100 : 2048);
 }
-function validateAttributes(tag, attrs) {
+function explicitColor(value) {
+  if (typeof value !== 'string') return false;
+  if (/^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) return true;
+  const match = /^rgb(a?)\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*((?:0|1)(?:\.\d+)?|\.\d+)\s*)?\)$/.exec(value);
+  return !!match && Boolean(match[1]) === (match[5] !== undefined) && match.slice(2, 5).every(channel => Number(channel) <= 255)
+    && (match[5] === undefined || Number(match[5]) <= 1);
+}
+function validBackground(value) {
+  return explicitColor(value) || ['surface-secondary','surface-tertiary','info','success','warning','danger','error'].includes(value);
+}
+const breakpoints = ['default', 'xs', 'sm', 'md', 'lg', 'xl', '2xl'];
+function spacing(value) {
+  if (typeof value === 'string' && /^(?:0|[1-9]\d?)$/.test(value)) value = Number(value);
+  if (Number.isFinite(value) && value >= 0 && value <= 16) return value;
+  if (typeof value === 'string' && /^(?:\d+(?:\.\d+)?)px$/.test(value) && parseFloat(value) <= 64) return value;
+  fail('Invalid spacing');
+}
+function gridTracks(value) {
+  if (Number.isInteger(value) && value >= 1 && value <= 12) return value;
+  if (Array.isArray(value) && value.length > 0 && value.length <= 12 && value.every(track =>
+    track === 'auto' || dimensions(track) || (typeof track === 'string' && /^\d+(?:\.\d+)?fr$/.test(track) && parseFloat(track) <= 12))) return value;
+  fail('Invalid grid tracks');
+}
+function responsive(value, normalize) {
+  if (!plainRecord(value)) return normalize(value);
+  if (!own(value, 'default') || Object.keys(value).some(key => !breakpoints.includes(key))) fail('Invalid responsive property');
+  const normalized = Object.create(null);
+  for (const key of breakpoints) if (key === 'default' || (own(value, key) && value[key] !== null)) normalized[key] = normalize(value[key]);
+  return normalized;
+}
+function validateAttributes(tag, attrs, linkRef, productValue) {
   for (const [key, value] of Object.entries(attrs)) {
-    if (!PROPS[tag].includes(key)) fail(`Unsupported ${tag} property`);
-    if (['border', 'clip', 'tabularNums', 'inline'].includes(key)) { if (typeof value !== 'boolean') fail('Expected boolean'); }
-    else if (['gap', 'padding'].includes(key)) { if (!Number.isInteger(value) || value < 0 || value > 16) fail('Invalid spacing'); }
-    else if (key === 'columns') { if (!Number.isInteger(value) || value < 1 || value > 12) fail('Invalid grid columns'); }
-    else if (key === 'flex') { if (!/^(?:\d+(?:\.\d+)?)$/.test(String(value)) || Number(value) > 1024) fail('Invalid flex'); }
+    if (!PROPS[tag].includes(key) && !(tag === 'slider' && key === 'stateKey')) fail(`Unsupported ${tag} property`);
+    if (['border', 'clip', 'tabularNums', 'inline', 'lineThrough'].includes(key)) { if (typeof value !== 'boolean') fail('Expected boolean'); }
+    else if (['gap', 'columnGap', 'rowGap'].includes(key)) attrs[key] = tag === 'grid' ? responsive(value, spacing) : spacing(value);
+    else if (key === 'padding') {
+      if (plainRecord(value)) {
+        const sides = Object.keys(value);
+        if (!sides.length || sides.some(side => !['top','bottom','left','right','x','y'].includes(side))) fail('Invalid directional padding');
+        attrs[key] = Object.fromEntries(sides.map(side => [side, spacing(value[side])]));
+      } else attrs[key] = spacing(value);
+    }
+    else if (key === 'columns' || key === 'rows') attrs[key] = responsive(value, gridTracks);
+    else if (key === 'colSpan' || key === 'rowSpan') { if (!Number.isInteger(value) || value < 1 || value > (tag === 'grid-item' ? 12 : 64)) fail('Invalid span'); }
+    else if (key === 'color') { if (!explicitColor(value) && !ENUMS.color.includes(value)) fail('Invalid foreground color'); }
+    else if (tag === 'table-cell' && key === 'align') { if (!ENUMS.textAlign.includes(value)) fail('Invalid horizontal alignment'); }
+    else if (key === 'verticalAlign') { if (!['top','middle','bottom','baseline'].includes(value)) fail('Invalid vertical alignment'); }
+    else if (key === 'key') { if (!['string', 'number'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value)) || String(value).length > 256) fail('Invalid local key'); }
+    else if (tag === 'slider' && ['min', 'max', 'step', 'value'].includes(key)) { if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1000000) fail('Invalid slider number'); }
+    else if (tag === 'slider' && key === 'marks') { if (!Array.isArray(value) || value.length > 32 || value.some(mark => !plainRecord(mark) || Object.keys(mark).some(key => !['value', 'label'].includes(key)) || typeof mark.value !== 'number' || !Number.isFinite(mark.value) || typeof mark.label !== 'string' || mark.label.length > 128)) fail('Invalid slider marks'); }
+    else if (key === 'flex') {
+      // Some exports specify a fixed thumbnail column; accept only the inert pixel-basis shorthand.
+      if (typeof value === 'string' && /^0 0 \d+(?:\.\d+)?px$/.test(value) && dimensions(value.slice(4))) continue;
+      if (!/^(?:\d+(?:\.\d+)?)$/.test(String(value)) || Number(value) > 1000000) fail('Invalid flex');
+    }
+    else if (tag === 'box' && key === 'height' && typeof value === 'number') {
+      if (!Number.isFinite(value) || value < 0 || value > 2048) fail('Invalid box height');
+      attrs.height = String(value) + 'px';
+    }
+    else if (key === 'radius' && typeof value === 'string' && /^\d+(?:\.\d+)?px$/.test(value)) {
+      if (parseFloat(value) > 64) fail('Invalid pixel radius');
+    }
+    else if (key === 'fit') { if (value !== 'contain') fail('Unsupported image fit'); }
     else if (['width', 'height', 'minWidth', 'maxWidth'].includes(key) || (key === 'size' && tag === 'box')) { if (!dimensions(value)) fail('Invalid dimension'); }
-    else if (key === 'size') { if (!['2xs', 'xs', 'sm', 'md', 'lg', 'xl', '2xl'].includes(value)) fail('Invalid text size'); }
-    else if (key === 'background') { if (typeof value !== 'string' || !(/^(?:#[0-9a-fA-F]{6}|surface-secondary|surface-tertiary|info|success|warning|danger|error)$/.test(value))) fail('Invalid background'); }
+    else if (key === 'size') { if (!['2xs', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'].includes(value)) fail('Invalid text size'); }
+    else if (key === 'background') { if (!validBackground(value)) fail('Invalid background'); }
+    else if (tag === 'icon' && key === 'weight') { if (!['normal', 'regular', 'light'].includes(value)) fail('Invalid icon weight'); }
     else if (ENUMS[key]) { if (!ENUMS[key].includes(value)) fail('Invalid enum'); }
     else if (key === 'content') { if (!value || typeof value !== 'object' || Array.isArray(value)) fail('Chart content must be an object'); }
     else if (key === 'refs') { if (!Array.isArray(value) || !value.length || value.length > 64 || value.some(v => typeof v !== 'string' || !v.length || v.length > 256 || /\s/.test(v))) fail('Invalid references'); }
@@ -183,35 +286,72 @@ function validateAttributes(tag, attrs) {
     else if (key === 'layout') { if (value !== 'carousel') fail('Unsupported image layout'); }
     else if (typeof value !== 'string' || value.length > 4096) fail('Invalid text property');
   }
-  if (tag === 'Entity' && typeof attrs.value !== 'string') fail('Entity has no label');
-  if (tag === 'Link' && !safeRichUrl(attrs.url)) fail('Link has no safe URL');
+  if (tag === 'list' && attrs.marker !== 'number') fail('Unsupported list marker');
+  if (tag === 'Entity' && !productValue && typeof attrs.value !== 'string') fail('Entity has no label');
+  if (tag === 'Link' && !linkRef && !safeRichUrl(attrs.url)) fail('Link has no safe URL');
   if (tag === 'Chart' && !attrs.content) fail('Chart has no content');
   if (tag === 'Cite' && ((!attrs.ref && !attrs.refs) || (attrs.ref && attrs.refs))) fail('Citation requires exactly one reference field');
+  if (tag === 'slider') {
+    const { min, max, step, value, stateKey } = attrs;
+    if (![min, max, step, value].every(Number.isFinite) || min >= max || step <= 0 || (max - min) / step > 10000 || value < min || value > max || Math.abs((value - min) / step - Math.round((value - min) / step)) > 1e-7 || typeof stateKey !== 'string') fail('Invalid slider range or state');
+    if ((attrs.marks || []).some(mark => mark.value < min || mark.value > max)) fail('Invalid slider mark range');
+  }
   return attrs;
+}
+// The table tag is shared with ordinary HTML. Its rich dialect has typed rows
+// or template directives. Leave native tr/thead/colgroup tables to safe HTML.
+function richTableStart(source, at) {
+  return /^<table(?:\s[^>]{0,1024})?>\s*(?:<table-row(?=[\s/>])|\{(?:#each |#if |@body ))/.test(source.slice(at, at + 4096));
 }
 function richTagAt(source, position) {
   const m = source.slice(position, position + 40).match(/^<([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])/);
-  return m && TAGS.has(m[1]) ? m[1] : null;
+  return m && TAGS.has(m[1]) && (m[1] !== 'table' || richTableStart(source, position)) ? m[1] : null;
 }
 function escaped(source, index) {
   let n = 0; for (let p = index - 1; p >= 0 && source[p] === '\\'; p--) n++;
   return n % 2 === 1;
 }
 
-// A small, static illustration vocabulary, independent of HTML/JSX. These are
-// the geometry and paint fields used by the saved area/doughnut illustrations.
-// No CSS, URLs, references, animation, events, text markup or foreign content.
-const SVG_PAINT = ['fill', 'stroke', 'strokeWidth', 'stroke-width', 'strokeLinecap', 'stroke-linecap', 'strokeLinejoin', 'stroke-linejoin', 'opacity', 'fillOpacity', 'fill-opacity', 'strokeOpacity', 'stroke-opacity'];
+// Geometry and paint for local illustrations. Text labels are plain strings,
+// and finite loops expand within SVG-specific and message-wide budgets.
+const SVG_PAINT = ['fill', 'stroke', 'strokeWidth', 'stroke-width', 'strokeLinecap', 'stroke-linecap', 'strokeLinejoin', 'stroke-linejoin', 'opacity', 'fillOpacity', 'fill-opacity', 'strokeOpacity', 'stroke-opacity', 'strokeDasharray', 'stroke-dasharray'];
 const SVG_PROPS = Object.freeze({
   svg: ['viewBox', 'width', 'height', 'preserveAspectRatio'],
   path: ['d', ...SVG_PAINT],
   circle: ['cx', 'cy', 'r', ...SVG_PAINT],
+  rect: ['x', 'y', 'width', 'height', 'rx', ...SVG_PAINT],
+  line: ['x1', 'y1', 'x2', 'y2', ...SVG_PAINT],
+  text: ['x', 'y', 'fontSize', 'font-size', 'fill', 'textAnchor', 'text-anchor'],
 });
 const SVG_NUMBER = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
 function svgNumbers(value, limit = 2048) {
   const parts = value.match(new RegExp(SVG_NUMBER, 'g')) || [];
   if (parts.length > limit || parts.some(n => !Number.isFinite(Number(n)) || Math.abs(Number(n)) > 100000)) fail('SVG numeric limit exceeded');
   return parts.map(Number);
+}
+// Only numeric slots from the bounded local expression language may enter a
+// path. Validate the complete geometry again after substitution.
+function parseSvgPathTemplate(source, b) {
+  const template = source.trim();
+  if (template.length > 8192 || !template.startsWith('`') || !template.endsWith('`')) fail('Expected SVG path template');
+  const parts = [], body = template.slice(1, -1);
+  let position = 0;
+  for (const match of body.matchAll(/\$\{([^{}`\\]+)\}/g)) {
+    if (parts.length >= 256) fail('SVG path template slot limit exceeded');
+    parts.push(body.slice(position, match.index), expression(match[1], b));
+    position = match.index + match[0].length;
+  }
+  parts.push(body.slice(position));
+  validateSvgPath(parts.map(part => typeof part === 'string' ? part : '0').join(''));
+  return { expression: 'svg-path-template', parts };
+}
+function resolveSvgPath(expr, env, b) {
+  return expr.parts.map(part => {
+    if (typeof part === 'string') return part;
+    const coordinate = resolve(part, env, b);
+    if (!Number.isFinite(coordinate) || Math.abs(coordinate) > 100000) fail('Invalid SVG path coordinate');
+    return String(coordinate);
+  }).join('');
 }
 function validateSvgPath(value) {
   const tokens = [], lexer = new RegExp(`[MmZzLlHhVvCcSsQqTtAa]|${SVG_NUMBER}`, 'g');
@@ -238,25 +378,54 @@ function validateSvgPath(value) {
 function validateSvgAttributes(tag, attrs) {
   for (const [key, value] of Object.entries(attrs)) {
     if (typeof value !== 'string' || value.length > 8192) fail('Invalid SVG value');
-    if (key === 'width' || key === 'height') { if (!dimensions(value)) fail('Invalid SVG dimension'); }
+    if (tag === 'svg' && (key === 'width' || key === 'height')) { if (!dimensions(value)) fail('Invalid SVG dimension'); }
     else if (key === 'viewBox') {
       if (!new RegExp(`^\\s*${SVG_NUMBER}(?:[ ,]+${SVG_NUMBER}){3}\\s*$`).test(value)) fail('Invalid SVG viewBox');
       const values = svgNumbers(value, 4); if (values[2] <= 0 || values[3] <= 0) fail('Empty SVG viewBox');
     } else if (key === 'preserveAspectRatio') { if (!/^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?)$/.test(value)) fail('Invalid SVG aspect ratio'); }
     else if (key === 'd') validateSvgPath(value);
-    else if (key === 'fill' || key === 'stroke') { if (!/^(?:none|currentColor|#[a-fA-F0-9]{3}|#[a-fA-F0-9]{6})$/.test(value)) fail('Invalid SVG paint'); }
+    else if (key === 'textAnchor' || key === 'text-anchor') {
+      if (!['start', 'middle', 'end'].includes(value)) fail('Invalid SVG text anchor');
+    } else if (key === 'strokeDasharray' || key === 'stroke-dasharray') {
+      if (value !== 'none') {
+        const lengths = value.trim().split(/(?:\s*,\s*|\s+)/);
+        if (lengths.length > 32 || lengths.some(length => !new RegExp(`^${SVG_NUMBER}$`).test(length) || Number(length) < 0)) fail('Invalid SVG dash lengths');
+        svgNumbers(value, 32);
+      }
+    } else if (key === 'fill' || key === 'stroke') { if (!/^(?:none|currentColor|#[a-fA-F0-9]{3}|#[a-fA-F0-9]{6})$/.test(value)) fail('Invalid SVG paint'); }
     else if (key === 'strokeLinecap' || key === 'stroke-linecap') { if (!['butt', 'round', 'square'].includes(value)) fail('Invalid SVG cap'); }
     else if (key === 'strokeLinejoin' || key === 'stroke-linejoin') { if (!['miter', 'round', 'bevel'].includes(value)) fail('Invalid SVG join'); }
     else {
       if (!new RegExp(`^${SVG_NUMBER}$`).test(value)) fail('Invalid SVG number');
       const n = svgNumbers(value, 1)[0];
       if (/opacity/i.test(key) && (n < 0 || n > 1)) fail('Invalid SVG opacity');
-      if (['r', 'strokeWidth', 'stroke-width'].includes(key) && (n < 0 || n > 2048)) fail('Invalid SVG size');
+      if (['r', 'rx', 'width', 'height', 'fontSize', 'font-size', 'strokeWidth', 'stroke-width'].includes(key) && (n < 0 || n > 2048)) fail('Invalid SVG size');
     }
   }
   if (tag === 'svg' && !attrs.viewBox) fail('SVG requires a viewBox');
   if (tag === 'path' && !attrs.d) fail('SVG path requires geometry');
-  if (tag === 'circle' && !['cx', 'cy', 'r'].every(k => Object.hasOwn(attrs, k))) fail('SVG circle requires geometry');
+  const required = { circle: ['cx', 'cy', 'r'], rect: ['width', 'height'], line: ['x1','y1','x2','y2'] };
+  if (required[tag]?.some(key => !Object.hasOwn(attrs, key))) fail('SVG shape requires geometry');
+}
+
+function eachBindings(directive, b) {
+  const match = directive.match(/^#each\s+([\s\S]+)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*,\s*([A-Za-z_][A-Za-z0-9_]*))?\s*$/);
+  if (!match) fail('Unsupported each directive');
+  const [, sequence, item, index] = match;
+  keyCheck(item); if (index) keyCheck(index);
+  if (item === index) fail('Duplicate loop binding');
+  return { iterable: expression(sequence, b), item, index };
+}
+function visitEach(node, env, b, visit) {
+  const array = resolve(node.iterable, env, b);
+  if (!Array.isArray(array) || array.length > RICH_LIMITS.array) fail('Each requires a bounded literal array');
+  array.forEach((value, index) => {
+    tick(b, 'iterations');
+    const local = Object.assign(Object.create(null), env);
+    local[node.item] = value;
+    if (node.index) local[node.index] = index;
+    visit(local);
+  });
 }
 
 function protectedMathEnd(source, at) {
@@ -301,17 +470,24 @@ function protectedMathEnd(source, at) {
  */
 function lexicalPreflight(source) {
   if (source.length > RICH_LIMITS.message) return false;
+  // A character contributes to at most one counter.
+  if (source.length <= Math.min(RICH_LIMITS.nodes, RICH_LIMITS.values) ||
+      (source.length <= RICH_LIMITS.values && !source.includes('<'))) return true;
   let tags = 0, delimiters = 0;
-  for (let i = 0; i < source.length; i++) {
-    if (source[i] === '<' && ++tags > RICH_LIMITS.nodes) return false;
-    if (['{', '}', '[', ']', '`'].includes(source[i]) && ++delimiters > RICH_LIMITS.values) return false;
+  const special = /[<{}[\]`]/g;
+  let match;
+  while ((match = special.exec(source)) !== null) {
+    if (match[0] === '<' ? ++tags > RICH_LIMITS.nodes : ++delimiters > RICH_LIMITS.values) return false;
   }
   return true;
 }
 export function markdownProtectedRanges(source) {
   if (!lexicalPreflight(source)) fail('Rich lexical budget exceeded');
+  return protectedRangesForAdmittedSource(source);
+}
+function protectedRangesForAdmittedSource(source) {
   const started = Date.now(); let visited = 0;
-  const ranges = [];
+  const ranges = [], wrapperOpenings = [];
   // Build the exact closing-tag index once. Repeated unclosed HTML tags must
   // never trigger repeated scans over the entire remaining message.
   const closings = new Map();
@@ -335,14 +511,18 @@ export function markdownProtectedRanges(source) {
       if (token.type === 'link' && (/^\[\]\(grok_render_citation_card_json=/.test(raw) || GROK_TAGS.has(raw.match(/^<([\w:-]+)>$/)?.[1]))) continue;
       if (['code', 'codespan', 'escape', 'link', 'image'].includes(token.type)) { add(start, end, token.type === 'code' ? (token.codeBlockStyle === 'indented' ? 'indented' : 'fence') : 'protected'); continue; }
       if (token.type === 'html') {
+        const openingAt = start + raw.length - raw.trimStart().length;
+        const wrapper = savedWrapperOpening(source, openingAt);
+        if (wrapper) { wrapperOpenings.push({ ...wrapper, tokenEnd: end }); continue; }
         const root = raw.match(/^\s*<\/?([A-Za-z][A-Za-z0-9:_-]*)/);
-        if (!root || (!TAGS.has(root[1]) && !GROK_TAGS.has(root[1]))) {
+        const childOnly = root && (root[1] === 'label' || root[1] === 'list-item' || root[1] === 'table-row' || root[1] === 'table-cell');
+        if (!root || childOnly || (root[1] === 'table' && !richTableStart(source, openingAt)) || (!TAGS.has(root[1]) && !GROK_TAGS.has(root[1]))) {
           let last = end;
           if (root && !/^\s*<\//.test(raw) && !/\/\s*>\s*$/.test(raw)) {
             const close = closingAt(root[1], end);
             if (close >= 0 && close - start <= RICH_LIMITS.span) last = close + root[1].length + 3;
           }
-          add(start, last);
+          add(start, last, childOnly ? 'layout-child' : 'protected');
         }
         continue;
       }
@@ -357,8 +537,13 @@ export function markdownProtectedRanges(source) {
   }
   walk(marked.lexer(source, { gfm: true }), 0, source);
   ranges.sort((a, b) => a[0] - b[0]);
+  if (wrapperOpenings.length) {
+    wrapperOpenings.sort((a, b) => a.at - b.at);
+    ranges.push(...savedWrapperRanges(source, wrapperOpenings, ranges, closingAt, RICH_LIMITS.span));
+    ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  }
   const merged = [];
-  for (const range of ranges) { const previous = merged.at(-1); if (previous && range[0] <= previous[1] && previous[2] === range[2]) previous[1] = Math.max(previous[1], range[1]); else merged.push(range); }
+  for (const range of ranges) { const previous = merged.at(-1); if (previous && range[0] <= previous[1] && previous[2] === range[2] && range[2] !== 'saved-wrapper') previous[1] = Math.max(previous[1], range[1]); else merged.push(range); }
   return merged;
 }
 
@@ -379,10 +564,24 @@ class ComponentParser {
     }
     fail('Unterminated brace');
   }
-  staticSvg(depth, root = true, count = { nodes: 0 }) {
+  svgChildren(depth, closing, count) {
+    const children = [];
+    while (true) {
+      this.check(depth); this.ws();
+      if (this.source.startsWith(closing, this.pos)) { this.pos += closing.length; return children; }
+      if (this.source.startsWith('{#each ', this.pos)) {
+        const bindings = eachBindings(this.brace(), this.b);
+        tick(this.b, 'nodes');
+        children.push({ kind: 'each', ...bindings, children: this.svgChildren(depth + 1, '{/each}', count) });
+      } else {
+        children.push(this.svgElement(depth, false, count));
+      }
+    }
+  }
+  svgElement(depth, root = true, count = { nodes: 0 }) {
     this.check(depth); tick(this.b, 'nodes');
     if (++count.nodes > 256) fail('SVG element limit exceeded');
-    const start = this.pos, match = this.source.slice(start).match(/^<(svg|path|circle)(?=[\s/>])/);
+    const start = this.pos, match = this.source.slice(start).match(/^<(svg|path|circle|rect|line|text)(?=[\s/>])/);
     if (!match || (root ? match[1] !== 'svg' : match[1] === 'svg')) fail('Unsupported SVG element');
     const tag = match[1], attrs = Object.create(null); this.pos += match[0].length;
     let selfClosing = false;
@@ -399,26 +598,45 @@ class ComponentParser {
       const canonical = key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
       if (Object.keys(attrs).some(k => k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`) === canonical)) fail('Duplicate SVG attribute');
       this.pos += key.length; this.ws(); if (this.source[this.pos++] !== '=') fail('Expected SVG attribute value');
-      this.ws(); if (!['"', "'"].includes(this.source[this.pos])) fail('SVG values must be quoted literals');
-      const lp = new LiteralParser(this.source.slice(this.pos, this.pos + RICH_LIMITS.span), this.b);
-      attrs[key] = lp.string(); this.pos += lp.pos; tick(this.b, 'output', attrs[key].length);
-    }
-    validateSvgAttributes(tag, attrs);
-    const children = [];
-    if (!selfClosing) {
-      while (true) {
-        this.ws();
-        if (this.source.startsWith(`</${tag}>`, this.pos)) { this.pos += tag.length + 3; break; }
-        if (tag !== 'svg' || this.pos >= this.source.length) fail('Unsupported SVG content');
-        children.push(this.staticSvg(depth + 1, false, count));
+      this.ws();
+      if (this.source[this.pos] === '{' && tag === 'path' && key === 'd') {
+        attrs[key] = parseSvgPathTemplate(this.brace(), this.b);
+      } else if (this.source[this.pos] === '{' && ['rect', 'line', 'text'].includes(tag)) {
+        attrs[key] = expression(this.brace(), this.b);
+      } else {
+        if (!['"', "'"].includes(this.source[this.pos])) fail('Expected quoted SVG attribute');
+        const lp = new LiteralParser(this.source.slice(this.pos, this.pos + RICH_LIMITS.span), this.b);
+        attrs[key] = { expression: 'literal', value: lp.string() }; this.pos += lp.pos;
       }
     }
-    return { kind: 'static-svg', tag, attrs, children, svgNodes: root ? count.nodes : 1, source: this.source.slice(start, this.pos), inline: false };
+    let children = [];
+    const label = [];
+    if (!selfClosing) {
+      const closing = '</' + tag + '>';
+      if (tag === 'svg') children = this.svgChildren(depth + 1, closing, count);
+      else {
+        if (tag === 'text') {
+          while (this.pos < this.source.length && this.source[this.pos] !== '<') {
+            this.check(depth);
+            if (this.source[this.pos] === '{') label.push(expression(this.brace(), this.b));
+            else {
+              const plain = this.source.slice(this.pos, this.pos + RICH_LIMITS.string).match(/^[^<{]+/)[0];
+              this.pos += plain.length;
+              label.push({ expression: 'literal', value: plain });
+            }
+          }
+        } else this.ws();
+        if (!this.source.startsWith(closing, this.pos)) fail('Unsupported SVG content');
+        this.pos += closing.length;
+      }
+    }
+    return { kind: 'svg-element', tag, attrs, children, label, source: this.source.slice(start, this.pos) };
   }
   element(depth = 0) {
-    if (richTagAt(this.source, this.pos) === 'svg') return this.staticSvg(depth);
+    if (richTagAt(this.source, this.pos) === 'svg') return this.svgElement(depth);
     this.check(depth); tick(this.b, 'nodes');
-    const start = this.pos, tag = richTagAt(this.source, this.pos); if (!tag) fail('Unsupported component');
+    const start = this.pos, control = this.localControls && localControlTag(this.source, this.pos);
+    const tag = control || richTagAt(this.source, this.pos); if (!tag) fail('Unsupported component');
     this.pos += tag.length + 1; const attrs = Object.create(null);
     while (true) {
       const previous = this.pos; this.ws();
@@ -427,10 +645,10 @@ class ComponentParser {
       if (this.pos === previous) fail('Expected attribute whitespace');
       const m = this.source.slice(this.pos).match(/^[A-Za-z][A-Za-z0-9]*/); if (!m) fail('Expected attribute name');
       const key = m[0]; keyCheck(key); this.pos += key.length;
-      if (!PROPS[tag].includes(key) || Object.hasOwn(attrs, key)) fail('Unsupported or duplicate attribute');
+      if (!(control ? localControlProps[tag] : PROPS[tag]).includes(key) || Object.hasOwn(attrs, key)) fail('Unsupported or duplicate attribute');
       const afterKey = this.pos; this.ws();
       if (this.source[this.pos] !== '=') {
-        if (!['border', 'clip', 'tabularNums', 'inline'].includes(key)) fail('Unsupported presence attribute');
+        if (!(control && key === 'disabled') && !['border', 'clip', 'tabularNums', 'inline', 'lineThrough'].includes(key)) fail('Unsupported presence attribute');
         this.pos = afterKey; attrs[key] = { expression: 'literal', value: true }; continue;
       }
       this.pos++; this.ws();
@@ -438,12 +656,20 @@ class ComponentParser {
       if (c === '"' || c === "'") {
         const lp = new LiteralParser(this.source.slice(this.pos, this.pos + RICH_LIMITS.span), this.b);
         attrs[key] = { expression: 'literal', value: lp.string() }; this.pos += lp.pos;
-      } else if (c === '{') attrs[key] = expression(this.brace(), this.b);
+      } else if (c === '{') {
+        const body = this.brace();
+        attrs[key] = control && (key === 'onClick' || key === 'onChange') ? localControlBinding(key, body, this.b) : expression(body, this.b);
+      }
       else {
-        const bare = this.source.slice(this.pos).match(/^[A-Za-z-]+/);
-        // Only this bare enum is evidenced. Quoted enums use the schema above.
-        if (tag !== 'row' || key !== 'align' || !bare || !['start', 'center'].includes(bare[0])) fail('Unsupported bare attribute');
-        attrs[key] = { expression: 'literal', value: bare[0] }; this.pos += bare[0].length;
+        const bare = this.source.slice(this.pos, this.pos + 65).match(/^[^\s/>]{1,64}(?=[\s/>])/);
+        if (!bare) fail('Unsupported bare attribute');
+        let value = bare[0];
+        if (['columns', 'rows', 'colSpan', 'rowSpan','columnGap','rowGap','padding', 'gap', 'flex', 'min', 'max', 'step', 'value'].includes(key) &&
+            /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && (key !== 'value' || tag === 'slider')) {
+          value = Number(value);
+        } else if (!ENUMS[key]?.includes(value)) fail('Unsupported bare attribute');
+        attrs[key] = { expression: 'literal', value };
+        this.pos += bare[0].length;
       }
     }
     const children = this.children(depth, `</${tag}>`);
@@ -454,7 +680,7 @@ class ComponentParser {
   protectedEnd() {
     const at = this.pos;
     const mathEnd = protectedMathEnd(this.source, at); if (mathEnd > at) return mathEnd;
-    const r = this.ranges.find(([a, b, kind]) => kind !== 'indented' && a <= at && at < b); if (r) return r[1];
+    const r = this.ranges.find(([a, b, kind]) => kind !== 'indented' && kind !== 'layout-child' && a <= at && at < b); if (r) return r[1];
     if (this.source[at] === '`') {
       const token = marked.Lexer.lexInline(this.source.slice(at))[0];
       if (token?.type === 'codespan') return at + token.raw.length;
@@ -464,12 +690,47 @@ class ComponentParser {
     }
     return at;
   }
-  children(depth, closing) {
+  children(depth, closing, conditional = false) {
     this.check(depth); const children = []; let text = '';
     const flush = () => { if (text) { children.push({ kind: 'markdown', text }); tick(this.b, 'nodes'); text = ''; } };
     while (this.pos < this.source.length && !this.source.startsWith(closing, this.pos)) {
-      this.check(depth); const end = this.protectedEnd();
-      if (end > this.pos) { text += this.source.slice(this.pos, end); this.pos = end; continue; }
+      this.check(depth);
+      if (conditional && this.source.startsWith('{:else', this.pos)) break;
+      const control = this.localControls && !escaped(this.source, this.pos) && localControlTag(this.source, this.pos);
+      if (control) {
+        // A button with an unfamiliar callback still gets the passive action
+        // card. Typed callbacks must target a setter declared by this widget.
+        const opening = this.pos;
+        let node;
+        try { node = this.element(depth + 1); }
+        catch (error) { if (control !== 'button') throw error; }
+        if (node && (control !== 'button' || this.localSetters.has(node.attrs.onClick?.setter))) {
+          flush(); children.push(node); continue;
+        }
+        this.pos = opening;
+      }
+      if (!escaped(this.source, this.pos) && this.source.startsWith('<button', this.pos) && /[\s/>]/.test(this.source[this.pos + 7] || '')) {
+        // Marked can protect the entire HTML run. Scan this opaque element's own
+        // quoted attributes and balanced tags so adjacent siblings stay separate.
+        const stop = failedSpanEnd(this.source, this.pos, 'button');
+        const source = this.source.slice(this.pos, stop);
+        if (source.length > RICH_LIMITS.span || !source.endsWith('</button>')) fail('Unclosed saved button');
+        // Read its plain label only. Saved actions and callback attributes stay opaque.
+        const label = source.match(/>([^<>]{1,2048})<\/button>$/)?.[1].trim();
+        flush();
+        children.push({kind: 'archived-action', label, source});
+        this.pos = stop;
+        continue;
+      }
+      const end = this.protectedEnd();
+      if (end > this.pos) {
+        const html = this.source.slice(this.pos, end).match(/^<([A-Za-z][A-Za-z0-9_-]*)(?=[\s/>])/);
+        // Keep ordinary supported HTML literal to the rich grammar. An unknown
+        // nested component instead preserves the complete enclosing source,
+        // so dropping its tags cannot masquerade as a complete rich rendering.
+        if (html && !TAGS.has(html[1]) && !SAFE_HTML_TAGS.has(html[1].toLowerCase()) && !GROK_TAGS.has(html[1])) fail('Unsupported nested component');
+        text += this.source.slice(this.pos, end); this.pos = end; continue;
+      }
       if (!escaped(this.source, this.pos) && this.source.startsWith('', this.pos)) {
         const stop=this.source.indexOf('',this.pos+1);
         if(stop>=0&&stop-this.pos<=RICH_LIMITS.span){text+=this.source.slice(this.pos,stop+1);this.pos=stop+1;continue;}
@@ -483,16 +744,26 @@ class ComponentParser {
       if (this.source[this.pos] === '{' && !escaped(this.source, this.pos)) {
         flush(); const directiveStart = this.pos; const value = this.brace();
         if (value.startsWith('#each ')) {
-          const m = value.slice(6).match(/^([\s\S]+)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*,\s*([A-Za-z_][A-Za-z0-9_]*))?\s*$/);
-          if (!m) fail('Unsupported each directive'); keyCheck(m[2]); if (m[3]) keyCheck(m[3]);
-          if (m[2] === m[3]) fail('Duplicate loop binding');
-          const iterable = expression(m[1], this.b), body = this.children(depth + 1, '{/each}');
+          const bindings = eachBindings(value, this.b), body = this.children(depth + 1, '{/each}');
           if (!this.source.startsWith('{/each}', this.pos)) fail('Unterminated each directive'); this.pos += 7;
-          children.push({ kind: 'each', iterable, item: m[2], index: m[3], children: body, source: this.source.slice(directiveStart, this.pos) });
+          children.push({ kind: 'each', ...bindings, children: body, source: this.source.slice(directiveStart, this.pos) });
+        } else if (value.startsWith('@body ')) {
+          const declaration = constantDeclaration(value, this.b);
+          children.push({ ...declaration, source: this.source.slice(directiveStart, this.pos) });
         } else if (value.startsWith('#if ')) {
-          const test = condition(value.slice(4).trim(), this.b), body = this.children(depth + 1, '{/if}');
-          if (!this.source.startsWith('{/if}', this.pos)) fail('Unterminated if directive'); this.pos += 5;
-          children.push({ kind: 'if', test, children: body, source: this.source.slice(directiveStart, this.pos) });
+          const branches = [];
+          let test = expression(value.slice(4).trim(), this.b);
+          while (true) {
+            tick(this.b, 'nodes');
+            branches.push({test, children: this.children(depth + 1, '{/if}', true)});
+            if (this.source.startsWith('{/if}', this.pos)) { this.pos += 5; break; }
+            if (test === null || !this.source.startsWith('{:else', this.pos)) fail('Unterminated if directive');
+            const alternate = this.brace().trim();
+            if (alternate === ':else') test = null;
+            else if (alternate.startsWith(':else if ')) test = expression(alternate.slice(9).trim(), this.b);
+            else fail('Invalid conditional branch');
+          }
+          children.push({ kind: 'if', branches, source: this.source.slice(directiveStart, this.pos) });
         } else if (value.startsWith('#') || value.startsWith('/') || value.startsWith(':')) fail('Unsupported template directive');
         else children.push({ kind: 'bound', expr: expression(value, this.b), source: this.source.slice(directiveStart, this.pos) });
         tick(this.b, 'nodes'); continue;
@@ -534,36 +805,139 @@ function protectChildCode(nodes, b) {
   const result = nodes.map((node, index) => protectedIndices.has(index) ? { kind: 'markdown', text: node.source || '' } : node);
   b.codeCache.set(nodes, result); return result;
 }
+function evaluateSvg(nodes, env, b, depth, count) {
+  depthCheck(depth);
+  const expanded = [];
+  for (const node of nodes) {
+    tick(b, 'nodes');
+    if (node.kind === 'each') {
+      visitEach(node, env, b, local => expanded.push(...evaluateSvg(node.children, local, b, depth + 1, count)));
+      continue;
+    }
+    if (++count.nodes > 256) fail('Expanded SVG element limit exceeded');
+    const attrs = Object.create(null);
+    for (const [key, expr] of Object.entries(node.attrs)) {
+      const value = expr.expression === 'svg-path-template' ? resolveSvgPath(expr, env, b) : resolve(expr, env, b);
+      if (typeof value !== 'string' && !Number.isFinite(value)) fail('Invalid SVG attribute value');
+      attrs[key] = String(value); countAttributeOutput(attrs[key], b);
+    }
+    validateSvgAttributes(node.tag, attrs);
+    let text = '';
+    for (const expr of node.label) {
+      const value = resolve(expr, env, b);
+      if (typeof value !== 'string' && !Number.isFinite(value)) fail('Invalid SVG text');
+      text += String(value);
+      if (text.length > RICH_LIMITS.string) fail('SVG label length limit exceeded');
+      tick(b, 'output', String(value).length);
+    }
+    tick(b, 'output', node.source.length);
+    const children = node.children.length ? evaluateSvg(node.children, env, b, depth + 1, count) : [];
+    const result = { kind: 'static-svg', tag: node.tag, attrs, children, source: node.source, inline: false };
+    if (node.tag === 'text') result.text = text;
+    result.svgNodes = node.tag === 'svg' ? count.nodes : 1;
+    expanded.push(result);
+  }
+  return expanded;
+}
+
 function evaluate(nodes, env, b, depth = 0) {
   depthCheck(depth); const out = [];
+  let localNames;
   for (const node of nodes) {
     tick(b, 'nodes');
     if (node.kind === 'markdown') { tick(b, 'output', node.text.length); out.push(node); }
-    else if (node.kind === 'static-svg') { tick(b, 'nodes', node.svgNodes); tick(b, 'output', node.source.length); out.push(node); }
+    else if (node.kind === 'archived-action') { tick(b, 'output', node.source.length); out.push(node); }
+    else if (node.kind === 'svg-element') out.push(...evaluateSvg([node], env, b, depth, { nodes: 0 }));
+    else if (node.kind === 'constant') {
+      if (!localNames) { localNames = new Set(); env = Object.assign(Object.create(null), env); }
+      if (localNames.has(node.name) || localNames.size >= 32) fail('Invalid local constant declaration');
+      localNames.add(node.name);
+      env[node.name] = resolve(node.value, env, b);
+    }
     else if (node.kind === 'bound') {
-      const value = resolve(node.expr, env);
+      const product = productFieldBinding(node.expr, env);
+      if (product) { countAttributeOutput(product, b); out.push({kind: 'product-field', ...product, inline: true}); continue; }
+      const value = resolve(node.expr, env, b);
       if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) fail('Text binding is not primitive');
       const text = value === null ? '' : String(value); tick(b, 'output', text.length); out.push({ kind: 'literal', text });
     } else if (node.kind === 'each') {
-      const array = resolve(node.iterable, env); if (!Array.isArray(array) || array.length > RICH_LIMITS.array) fail('Each requires a bounded literal array');
       const body = protectChildCode(node.children, b);
-      array.forEach((item, index) => {
-        tick(b, 'iterations');
-        const local = Object.assign(Object.create(null), env); local[node.item] = item; if (node.index) local[node.index] = index;
-        out.push(...evaluate(body, local, b, depth + 1));
-      });
-    } else if (node.kind === 'if') { if (compare(node.test, env)) out.push(...evaluate(protectChildCode(node.children, b), env, b, depth + 1)); }
+      visitEach(node, env, b, local => out.push(...evaluate(body, local, b, depth + 1)));
+    } else if (node.kind === 'if') {
+      for (const branch of node.branches) {
+        let selected = true;
+        if (branch.test !== null) {
+          const value = resolve(branch.test, env, b);
+          if (value !== null && !['boolean','string','number'].includes(typeof value)) fail('Expected a primitive condition');
+          selected = Boolean(value);
+        }
+        if (selected) { out.push(...evaluate(protectChildCode(branch.children, b), env, b, depth + 1)); break; }
+      }
+    }
     else if (node.kind === 'element') {
       const attrs = Object.create(null);
+      let linkRef, productValue;
+      const control = Object.hasOwn(localControlProps, node.tag);
       for (const [key, expr] of Object.entries(node.attrs)) {
-        attrs[key] = resolve(expr, env);
+        if (control && (key === 'onClick' || key === 'onChange')) {
+          const setter = key === 'onClick' ? expr.setter : expr.path?.length === 1 ? expr.path[0] : null;
+          const stateKey = b.view?.setters.get(setter);
+          if (!stateKey) fail('Missing local control setter');
+          attrs.stateKey = stateKey;
+          if (key === 'onClick') {
+            attrs.nextValue = resolve(expr.value, env, b);
+            if (!boundedState(attrs.nextValue) || typeof attrs.nextValue !== typeof env[stateKey]) fail('Invalid local control update');
+            countAttributeOutput(attrs.nextValue, b);
+          } else {
+            const field = node.attrs[node.tag === 'checkbox' ? 'checked' : 'value'];
+            if (field?.expression !== 'binding' || field.path.length !== 1 || field.path[0] !== stateKey) fail('Mismatched local control binding');
+          }
+          continue;
+        }
+        if (node.tag === 'slider' && key === 'onChange') {
+          const setter = expr.expression === 'binding' && expr.path.length === 1 ? expr.path[0] : null;
+          const stateKey = b.view?.setters.get(setter);
+          const valueBinding = node.attrs.value;
+          if (!stateKey || valueBinding?.expression !== 'binding' || valueBinding.path.length !== 1 || valueBinding.path[0] !== stateKey) fail('Slider requires matching local state and setter');
+          attrs.stateKey = stateKey; continue;
+        }
+        if (node.tag === 'Entity' && key === 'value') {
+          productValue = productFieldBinding(expr, env);
+          if (productValue) { countAttributeOutput(productValue, b); continue; }
+        }
+        // This saved URI identity is resolved against the same message's reference map at display time.
+        if (node.tag === 'Link' && key === 'url' && expr.expression === 'binding' &&
+            expr.path.length === 3 && expr.path[1] === 'url' && expr.path[2] === 'uri' &&
+            /^turn\d+(?:view|search|fetch|news|file|image)\d+$/.test(expr.path[0]) &&
+            expr.path[0].length <= 256 && !own(env, expr.path[0])) {
+          linkRef = expr.path[0];
+          countAttributeOutput(linkRef, b);
+          continue;
+        }
+        attrs[key] = resolve(expr, env, b);
         // Count expanded attributes too: a loop must not multiply a large chart
         // literal hundreds of times without consuming the shared output budget.
-        tick(b, 'output', JSON.stringify(attrs[key]).length);
+        countAttributeOutput(attrs[key], b);
       }
-      validateAttributes(node.tag, attrs);
-      if (['Entity', 'Link', 'Cite', 'Chart', 'AsyncImage', 'AsyncImageGroup', 'icon', 'divider'].includes(node.tag) && node.children.some(child => child.kind !== 'markdown' || child.text.trim())) fail('Terminal component has unsupported children');
-      out.push({ kind: 'component', tag: node.tag, attrs, children: evaluate(protectChildCode(node.children, b), env, b, depth + 1), source: node.source, inline: INLINE.has(node.tag) });
+      if (productValue && attrs.ref !== undefined && attrs.ref !== productValue.id) fail('Conflicting entity identity');
+      if (control) {
+        if (!attrs.stateKey || (attrs.disabled !== undefined && typeof attrs.disabled !== 'boolean')) fail('Invalid local control');
+        if (node.tag === 'checkbox' && typeof attrs.checked !== 'boolean') fail('Expected boolean checkbox binding');
+        if (['input','textarea'].includes(node.tag) && typeof attrs.value !== 'string') fail('Expected text control binding');
+        for (const key of ['placeholder','label']) if (own(attrs, key) && (typeof attrs[key] !== 'string' || attrs[key].length > 256)) fail('Invalid control label');
+        if (node.tag !== 'button' && node.children.some(child => child.kind !== 'markdown' || child.text.trim())) fail('Unexpected local control children');
+      } else validateAttributes(node.tag, attrs, linkRef, productValue);
+      if (['Entity', 'Cite', 'Chart', 'AsyncImage', 'AsyncImageGroup', 'icon', 'divider', 'slider', 'spacer'].includes(node.tag) && node.children.some(child => child.kind !== 'markdown' || child.text.trim())) fail('Terminal component has unsupported children');
+      const children = evaluate(protectChildCode(node.children, b), env, b, depth + 1);
+      // A link's body is a text label. Other rich components cannot be nested inside an anchor.
+      if (node.tag === 'button' && children.some(child => !['markdown','literal'].includes(child.kind))) fail('Invalid local button label');
+      if (node.tag === 'Link' && children.some(child => !['markdown', 'literal'].includes(child.kind))) fail('Unsupported link label');
+      if (node.tag === 'table' || node.tag === 'table-row') {
+        const expected = node.tag === 'table' ? 'table-row' : 'table-cell';
+        if (children.some(child => child.tag !== expected && !(child.kind === 'markdown' && !child.text.trim()))) fail('Unexpected rich table content');
+      }
+      if (node.tag === 'list' && children.some(child => child.tag !== 'list-item' && !(child.kind === 'markdown' && !child.text.trim()))) fail('Unexpected list content');
+      out.push({ kind: 'component', tag: node.tag, attrs, children, ...(linkRef ? {linkRef} : {}), ...(productValue ? {productValue} : {}), source: node.source, inline: INLINE.has(node.tag) });
     }
   }
   return out;
@@ -573,6 +947,78 @@ export function parseRichSpan(source) {
   const parser = new ComponentParser(text, 0, b, markdownProtectedRanges(text));
   const ast = parser.element(); if (parser.pos !== text.length) fail('Trailing content after rich span');
   return evaluate([ast], Object.create(null), b)[0];
+}
+
+// Presentation models are registered by this parser only. Public node fields
+// are descriptive, not executable capabilities; imported objects cannot supply
+// a model or a callback by imitating a node's shape.
+const localWidgets = new WeakMap();
+function constantDeclaration(raw, b) {
+  const binding = raw.match(/^@body\s+const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]*?)\s*;?\s*$/);
+  if (!binding) fail('Unsupported local declaration');
+  keyCheck(binding[1]);
+  return { kind: 'constant', name: binding[1], value: expression(binding[2], b) };
+}
+function localDeclarations(parser) {
+  const declarations = [], names = new Set();
+  const reserve = name => { keyCheck(name); if (names.has(name)) fail('Duplicate local declaration'); names.add(name); };
+  while (parser.source.startsWith('{@body', parser.pos)) {
+    if (parser.ranges.some(([a, z]) => a <= parser.pos && parser.pos < z)) fail('Local declaration is protected source');
+    if (declarations.length >= 32) fail('Local declaration limit exceeded');
+    const raw = parser.brace(), state = raw.match(/^@body\s+const\s+\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\]\s*=\s*DIL\.useState\(([\s\S]+)\)\s*;?\s*$/);
+    if (state) {
+      reserve(state[1]); reserve(state[2]);
+      declarations.push({ kind: 'state', name: state[1], setter: state[2], value: expression(state[3], parser.b) });
+    } else {
+      const binding = constantDeclaration(raw, parser.b);
+      reserve(binding.name); declarations.push(binding);
+    }
+    parser.ws();
+  }
+  return declarations;
+}
+function evaluateModel(model, overrides, b) {
+  if (!plainRecord(overrides)) fail('Local state must be plain data');
+  const env = Object.create(null), setters = new Map(), stateNames = new Set(model.declarations.filter(d => d.kind === 'state').map(d => d.name));
+  for (const name of Object.keys(overrides)) { keyCheck(name); if (!stateNames.has(name)) fail('Unknown local state'); }
+  const states = [];
+  for (const declaration of model.declarations) {
+    let value = resolve(declaration.value, env, b);
+    if (declaration.kind === 'state') {
+      if (!boundedState(value)) fail('Invalid initial local state');
+      states.push({ name: declaration.name, setter: declaration.setter, initial: value }); setters.set(declaration.setter, declaration.name);
+      if (Object.hasOwn(overrides, declaration.name)) {
+        const descriptor = Object.getOwnPropertyDescriptor(overrides, declaration.name);
+        if (!descriptor || !Object.hasOwn(descriptor, 'value') || typeof descriptor.value !== typeof value || !boundedState(descriptor.value)) fail('Invalid local state value');
+        value = descriptor.value;
+      }
+    }
+    env[declaration.name] = value;
+  }
+  b.view = { setters };
+  const children = evaluate([model.ast], env, b);
+  return { children, states };
+}
+function localWidgetAt(source, start, b, ranges) {
+  const parser = new ComponentParser(source, start, b, ranges), declarations = localDeclarations(parser);
+  parser.localSetters = new Set(declarations.filter(declaration => declaration.kind === 'state').map(declaration => declaration.setter));
+  parser.localControls = parser.localSetters.size > 0;
+  if (!declarations.length || !(richTagAt(source, parser.pos) || (parser.localControls && localControlTag(source, parser.pos)))) fail('Local declarations require a supported component');
+  if (ranges.some(([a, z]) => a <= parser.pos && parser.pos < z && !(a === parser.pos && parser.localControls && localControlTag(source, a)))) fail('Local component is protected source');
+  const ast = parser.element(), model = { declarations, ast }, evaluated = evaluateModel(model, Object.create(null), b);
+  const node = { kind: 'local-widget', source: source.slice(start, parser.pos), states: evaluated.states, children: evaluated.children, inline: false };
+  localWidgets.set(node, model); return { node, end: parser.pos };
+}
+export function parseLocalWidgetSource(source) {
+  const text = String(source), b = budget(); if (text.length > RICH_LIMITS.span) fail('Local widget source limit exceeded');
+  const ranges = markdownProtectedRanges(text);
+  if (!text.startsWith('{@body') || ranges.some(([a, z]) => a === 0 && z > 0)) fail('Not a local widget source');
+  const result = localWidgetAt(text, 0, b, ranges); if (result.end !== text.length) fail('Trailing local widget content');
+  return result.node;
+}
+export function evaluateLocalWidget(node, stateOverrides = Object.create(null)) {
+  const model = localWidgets.get(node); if (!model) fail('Unrecognized local widget model');
+  return evaluateModel(model, stateOverrides, budget()).children;
 }
 function legacyNode(payload, raw, b) {
   tick(b);
@@ -607,14 +1053,18 @@ function legacyMarkerNode(name, args, raw, b) {
     return refs.length ? component('Cite', { refs }) : null;
   }
   if (['entity', 'entity_metadata', 'product', 'product_entity'].includes(name)) {
-    const data = parseLiteral(args[0] || '', b);
+    if (!/^\s*[[{]/.test(args[0] || '')) return null;
+    const data = parseLiteral(args[0], b);
+    if (name === 'product_entity' && plainRecord(data) &&
+        Object.keys(data).some(key => !['name', 'title', 'category'].includes(key))) return null;
     const value = Array.isArray(data) ? data[1] : plainRecord(data) ? data.name || data.title : null;
     const category = Array.isArray(data) && typeof data[0] === 'string' ? data[0] : 'Saved entity';
     if (typeof value !== 'string') return null;
     return component('Entity', { value, category });
   }
   if (['image', 'images', 'imagegroup', 'image_group'].includes(name)) {
-    const data = parseLiteral(args[0] || '', b);
+    if (!/^\s*\{/.test(args[0] || '')) return null;
+    const data = parseLiteral(args[0], b);
     if (!plainRecord(data)) return null;
     const query = typeof data.query === 'string' ? [data.query] : data.query || data.queries;
     if (!Array.isArray(query)) return null;
@@ -658,11 +1108,36 @@ function nativeMarker(raw, b) {
   return {kind:'archived-widget',family,data,source:raw,inline:false};
 }
 
-function failedSpanEnd(source, start, tag) {
+function failedSpanEnd(source, start, tag, ranges = []) {
   // Recovery never interprets attributes. It only recognizes an exact balanced
   // lexical boundary, including quoted > and nested same-name components.
-  let pos = start, depth = 0;
+  let pos = start, depth = 0, rangeIndex = 0;
   while (pos < source.length && pos - start <= RICH_LIMITS.span) {
+    while (rangeIndex < ranges.length && ranges[rangeIndex][1] <= pos) rangeIndex++;
+    const range = ranges[rangeIndex];
+    if (range && range[0] <= pos && (range[2] === 'fence' || range[2] === 'protected') && source[pos] !== '<') {
+      pos = range[1]; continue;
+    }
+    if (source.startsWith('<!--', pos)) {
+      const stop = source.indexOf('-->', pos + 4);
+      if (stop < 0 || stop - start > RICH_LIMITS.span) return source.length;
+      pos = stop + 3; continue;
+    }
+    if (source[pos] === '`') {
+      let run = 1; while (source[pos + run] === '`') run++;
+      // Inline code closes with a backtick run of the same length inside
+      // the paragraph. An unmatched run is ordinary punctuation and cannot
+      // consume the real component close or a valid sibling.
+      const after = pos + run;
+      const rest = source.slice(after, start + RICH_LIMITS.span);
+      const closingRuns = /`+|\r?\n[ \t]*\r?\n/g;
+      pos = after;
+      for (const match of rest.matchAll(closingRuns)) {
+        if (match[0][0] !== '`') break;
+        if (match[0].length === run) { pos = after + match.index + run; break; }
+      }
+      continue;
+    }
     if (source[pos] !== '<') { pos++; continue; }
     const head = source.slice(pos).match(/^<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])/);
     if (!head) { pos++; continue; }
@@ -688,40 +1163,241 @@ function failedSpanEnd(source, start, tag) {
   // complete remainder, instead of making a valid-looking widget out of a child.
   return source.length;
 }
+function archivedFormAt(source, start, end, b) {
+  if (end <= start || end - start > RICH_LIMITS.span) return null;
+  const node = parseArchivedForm(source.slice(start, end), literal => parseLiteral(literal, b));
+  if (node) {
+    try {
+      const rows = node.model.rows.length;
+      tick(b, 'iterations', rows);
+      tick(b, 'nodes', 15 + rows * (node.model.form === 'scorecard' ? 22 : 7));
+      tick(b, 'output', end - start + rows * 128);
+    } catch { return null; }
+  }
+  return node;
+}
+function recoverArchivedForm(source, start, elementStart, tag, ranges, b) {
+  // Markdown can group a complete form table and its subsequent controls into
+  // one raw-HTML token. Verify the exact balanced lexical span against the
+  // form's declarative grammar before accepting that shorter boundary.
+  const end = failedSpanEnd(source, elementStart, tag);
+  const node = archivedFormAt(source, start, end, b);
+  return node ? {node, end} : {node: null, end: failedSpanEnd(source, elementStart, tag, ranges)};
+}
+function markerFromWords(words) {
+  return `TSRICH${Array.from(words, b => b.toString(16).padStart(8, '0')).join('')}END`;
+}
 function opaqueMarker() {
   if (!globalThis.crypto?.getRandomValues) fail('Secure placeholder randomness unavailable');
   const bytes = new Uint32Array(4); globalThis.crypto.getRandomValues(bytes);
-  return `TSRICH${Array.from(bytes, b => b.toString(16).padStart(8, '0')).join('')}END`;
+  return markerFromWords(bytes);
+}
+// Simple Markdown is still handled by the normal Markdown, math and sanitizer
+// pipeline. With these introducers absent there is no rich span to protect or
+// transform. Retain the protected path for candidate delimiters, fenced and
+// inline code markers, explicit math, images, HTML and dense markup. Indented
+// ordinary code still goes through Markdown. The layout cap bounds GFM padding.
+function shortOrdinaryMarkdown(source) {
+  if (source.length > 2048 || /[<>{}\uE200`~!\\$]|\[\]\(/.test(source)) return false;
+  let layoutMarks = 0, inlineMarks = 0;
+  for (const ch of source) {
+    if ('\r\n|'.includes(ch) && ++layoutMarks > 64) return false;
+    if ('[]()*_#+-.'.includes(ch) && ++inlineMarks > 128) return false;
+  }
+  return true;
+}
+// A short JSON fence can occur in a longer ordinary Markdown answer. If it
+// contains no rich-language introducers, a second full GFM lex cannot produce
+// a rich record. Bound this admission independently, including GFM's padded
+// table cells, before handing the original string to the normal Markdown path.
+function boundedFencedMarkdown(source) {
+  if (source.length > RICH_LIMITS.string || !/^ {0,3}(?:`{3,}|~{3,})[ \t]*json[ \t]*\r?$/im.test(source) ||
+      /[<>!\uE200\\$]|::|\{@body|\[\]\(|(?:`{3,}|~{3,})[ \t]*(?:chartjs|xaitask)/i.test(source)) return false;
+  const lines = source.split('\n');
+  if (lines.length > 256) return false;
+  let cells = 0, blockLines = 0, widest = 0, inlineMarks = 0;
+  for (const line of lines) {
+    if (line.length > 2048) return false;
+    if (!line.trim()) {
+      cells += blockLines * widest;
+      blockLines = widest = 0;
+      continue;
+    }
+    blockLines++;
+    const pipes = line.match(/\|/g)?.length || 0;
+    if (pipes) {
+      const trimmed = line.trim();
+      // The admitting grammar already excludes escaped pipes.
+      const width = pipes + 1 - Number(trimmed.startsWith('|')) - Number(trimmed.endsWith('|'));
+      widest = Math.max(widest, width);
+    }
+    if (cells + blockLines * widest > 64) return false;
+    const marks = line.match(/[[\]()*_#+.~-]/g)?.length || 0;
+    if (marks > 128 || (inlineMarks += marks) > 2048) return false;
+  }
+  return true;
+}
+// This distinct path accepts only complete canonical JSON records in a small
+// Markdown subset. It bounds the entire workload before rendering. General
+// Markdown, non-JSON literal syntax and rejected shapes stay on the timed parser.
+function compactNativeData(source) {
+  if (source.length > 2048 || source.includes('\\')) return null;
+  let data;
+  try { data = JSON.parse(source); } catch { return null; }
+  let values = 0, stringWork = 0;
+  function check(value, depth) {
+    if (depth > RICH_LIMITS.depth) return false;
+    values++;
+    if (typeof value === 'string') { stringWork += value.length + 1; return true; }
+    if (!value || typeof value !== 'object') return true;
+    if (Array.isArray(value)) return value.length <= RICH_LIMITS.array && value.every(item => check(item, depth + 1));
+    for (const key of Object.keys(value)) {
+      if (FORBIDDEN.has(key)) return false;
+      stringWork += key.length + 1;
+      if (!check(value[key], depth + 1)) return false;
+    }
+    Object.setPrototypeOf(value, null);
+    return true;
+  }
+  // Exact round-trip also excludes duplicate keys, non-finite numbers and
+  // alternate numeric spellings. Other spellings keep their original parser.
+  if (!check(data, 0) || JSON.stringify(data) !== source) return null;
+  return {data, values, stringWork};
+}
+function genuiNode(payload, raw, b) {
+  return legacyNode(payload, raw, b) || (plainRecord(payload) ?
+    {kind:'archived-widget', family:Object.keys(payload).join(', ') || 'widget', data:payload, source:raw, inline:false} : null);
+}
+function boundedNativeMarkdown(source, b) {
+  if (source.length > 8192 || source.includes('\uFFFC') || source.includes('\uE205')) return null;
+  const hasNative = source.includes('\uE200');
+  if (!hasNative && !source.includes('|')) return null;
+  const lines = source.split('\n');
+  if (lines.length > 128) return null;
+  const slots = [];
+  let at = 0, previous = '', rows = 0, width = 0, cells = 0;
+  let operations = 0, values = 0, output = 0;
+  for (const original of lines) {
+    const offset = at;
+    at += original.length + 1;
+    const line = original.endsWith('\r') ? original.slice(0,-1) : original;
+    if (!line) { previous = ''; cells += rows * width; rows = width = 0; continue; }
+    if (line.length > 3072 || /^\s|^(?:[-+*]|\d+[.)])\s/.test(line)) return null;
+    const table = line.startsWith('|') && line.endsWith('|');
+    if (previous && !(table && previous === 'table')) return null;
+    previous = table ? 'table' : 'paragraph';
+    if (table) {
+      rows++;
+      width = Math.max(width, (line.match(/\|/g)?.length || 0) - 1);
+      if (cells + rows * width > 64) return null;
+    }
+    let valid = true;
+    let prose = line.replace(/\uE200([a-z][a-z0-9_]{0,39})\uE202(\{[^\uE200-\uE202\r\n]{0,2046}\})\uE201/g, (raw, family, json, start) => {
+      if (!valid) return '\uFFFC';
+      const end = start + raw.length;
+      if (slots.length >= 32 || start && line[start-1] !== ' ' || end < line.length && line[end] !== ' ' ||
+          line.startsWith('#') || ['cite', 'filecite', 'memcite', 'entity', 'entity_metadata', 'product', 'product_entity', 'url', 'imagegroup', 'image', 'images', 'image_group'].includes(family) ||
+          /[`<>!\\$|]|\]\s*[([]|(?:https?|ftp):\/\/|www\.|@/i.test(raw)) { valid = false; return '\uFFFC'; }
+      const literal = compactNativeData(json);
+      if (!literal) { valid = false; return '\uFFFC'; }
+      let node;
+      try {
+        node = family === 'genui' ? genuiNode(literal.data, raw, b) :
+          {kind:'archived-widget', family, data:literal.data, source:raw, inline:false};
+      } catch { valid = false; return '\uFFFC'; }
+      if (!node) { valid = false; return '\uFFFC'; }
+      const emitted = (Number(family === 'genui') + Number(node.kind === 'archived-widget')) * raw.length;
+      output += emitted;
+      values += literal.values;
+      operations += literal.values + literal.stringWork + emitted;
+      slots.push({node, start:offset + start, end:offset + end});
+      return '\uFFFC';
+    });
+    if (!valid) return null;
+    // Only wholly matched constructs free of record sentinels may be removed
+    // from this admission check. The displayed Markdown is never rewritten.
+    if (table) prose = prose.slice(1,-1).replace(/\|/g,' ');
+    prose = prose.replace(/^#{1,6} /,'');
+    if (prose.includes('[')) prose = prose.replace(/\[[A-Za-z0-9 .'-]{1,96}\]\(https?:\/\/[A-Za-z0-9._:/?&%=#~-]{1,512}\)/g,'L');
+    if (prose.includes('*')) prose = prose.replace(/\*\*([A-Za-z0-9.,;:'’" ()–—-]{1,256})\*\*/g,'B');
+    if (prose.includes('`')) {
+      prose = prose.replace(/`[a-zA-Z0-9 _./-]{1,64}`/g, 'C');
+      if (prose.includes('`')) prose = prose.replace(/`[\p{L}\p{N} _./-]{1,64}`/gu, 'C');
+    }
+    if ((!/^[A-Za-z0-9 \uFFFC.,;:'’"/()–—-]+$/.test(prose) &&
+         !/^[\p{L}\p{M}\p{N} \uFFFC.,;:'’"/()–—-]+$/u.test(prose)) || /(?:https?|ftp):\/\/|www\./i.test(prose)) return null;
+  }
+  if (!hasNative) return {content:source, records:new Map(), stats:b};
+  if (!slots.length || slots.length > RICH_LIMITS.fragments || values > RICH_LIMITS.values ||
+      operations > RICH_LIMITS.operations || output > RICH_LIMITS.output || !globalThis.crypto?.getRandomValues) return null;
+  const words = new Uint32Array(4 * slots.length), records = new Map();
+  try { globalThis.crypto.getRandomValues(words); } catch { return null; }
+  let content = '', last = 0;
+  for (const [index, slot] of slots.entries()) {
+    const id = markerFromWords(words.subarray(index * 4, (index + 1) * 4));
+    if (source.includes(id) || records.has(id)) return null;
+    records.set(id, slot.node);
+    content += source.slice(last, slot.start) + (slot.node.inline ? id : '\n\n' + id + '\n\n');
+    last = slot.end;
+  }
+  Object.assign(b, {operations, values, output, fragments:records.size});
+  return {content:content + source.slice(last), records, stats:b};
 }
 /** Call before math protection so literal attribute values are never rewritten.
  * The bounded grammar excludes mathematics outside attributes. Placeholders contain 128 random
  * bits and are checked for absence from source; records never come from text. */
-export function prepareRichMarkdown(content) {
+export function prepareRichMarkdown(content, { preserveRejected = false } = {}) {
   const source = String(content ?? ''), records = new Map(), b = budget();
   if (!lexicalPreflight(source)) return { content: source, records, stats: b, literalOnly: true };
-  let ranges; try { ranges = markdownProtectedRanges(source); } catch { return { content: source, records, stats: b, literalOnly: true }; }
+  if (shortOrdinaryMarkdown(source) || boundedFencedMarkdown(source)) return { content: source, records, stats: b };
+  const native = boundedNativeMarkdown(source, b);
+  if (native) return native;
+  let ranges; try { ranges = protectedRangesForAdmittedSource(source); } catch { return { content: source, records, stats: b, literalOnly: true }; }
   let output = '', last = 0, pos = 0, rangeIndex = 0;
   while (pos < source.length && records.size < RICH_LIMITS.fragments) {
     const mathEnd = protectedMathEnd(source, pos); if (mathEnd > pos) { pos = mathEnd; continue; }
     while (rangeIndex < ranges.length && ranges[rangeIndex][1] <= pos) rangeIndex++;
-    let fenced = null;
+    let protectedSpan = null;
     if (ranges[rangeIndex] && ranges[rangeIndex][0] <= pos) {
       const range = ranges[rangeIndex];
-      if (range[0] === pos && range[2] === 'fence') fenced = grokFenceAt(source, pos, range[1]);
-      if (!fenced) { pos = range[1]; continue; }
+      if (range[0] === pos && range[2] === 'saved-wrapper') protectedSpan = { node: savedWrapperNode(source, range), end: range[1] };
+      else if (range[0] === pos && range[2] === 'fence') protectedSpan = grokFenceAt(source, pos, range[1]);
+      if (!protectedSpan) { pos = range[1]; continue; }
     }
     if (Date.now() - b.started > RICH_LIMITS.milliseconds) break;
-    const tag = !fenced && !escaped(source, pos) && richTagAt(source, pos);
-    let node = fenced?.node || null, end = fenced?.end || pos;
-    if (tag) {
+    const tag = !protectedSpan && !escaped(source, pos) && richTagAt(source, pos);
+    let node = protectedSpan?.node || null, end = protectedSpan?.end || pos;
+    if (!protectedSpan && !escaped(source, pos) && source.startsWith('{@body', pos)) {
+      try { const found = localWidgetAt(source, pos, b, ranges); node = found.node; end = found.end; }
+      catch {
+        // A rejected local model never grants its declaration scope to nearby
+        // components. Keep its exact declaration and body available as source.
+        const parser = new ComponentParser(source, pos, b, ranges);
+        try {
+          while (source.startsWith('{@body', parser.pos)) { parser.brace(); parser.ws(); }
+          const nextTag = richTagAt(source, parser.pos);
+          if (nextTag) ({node, end} = recoverArchivedForm(source, pos, parser.pos, nextTag, ranges, b));
+          else end = parser.pos;
+        } catch { end = source.length; }
+        if (!node && preserveRejected) node = { kind: 'inert-source', source: source.slice(pos, end), inline: false };
+        if (!node) { pos = Math.max(pos + 1, end); continue; }
+      }
+    } else if (!protectedSpan && source.startsWith('::browser-complete{', pos)) {
+      node = savedBrowserStatus(source, pos);
+      if (node) end = pos + node.source.length;
+    } else if (!protectedSpan && !escaped(source, pos) && source.startsWith('::page-preview{', pos)) {
+      const match = source.slice(pos, pos + 256).match(/^::page-preview\{\s*page_id\s*=\s*(["'])(page_[A-Za-z0-9_-]{1,160})\1\s*\}/);
+      if (match) { end = pos + match[0].length; node = { kind: 'page-preview', pageId: match[2], source: match[0], inline: false }; }
+    } else if (tag) {
       const parser = new ComponentParser(source, pos, b, ranges);
       try { const ast = parser.element(); end = parser.pos; node = evaluate([ast], Object.create(null), b)[0]; }
       catch {
         // A failed coherent component remains exact, inert source; later siblings
         // are still considered. Never partially interpret its nested children.
-        if (end > pos) { pos = end; continue; }
-        end = failedSpanEnd(source, pos, tag);
-        pos = Math.max(pos + 1, end); continue;
+        if (tag === 'box') ({node, end} = recoverArchivedForm(source, pos, pos, tag, ranges, b));
+        else if (end <= pos) end = failedSpanEnd(source, pos, tag, ranges);
+        if (!node && preserveRejected) node = { kind: 'inert-source', source: source.slice(pos, end), inline: false };
+        if (!node) { pos = Math.max(pos + 1, end); continue; }
       }
     } else if (!escaped(source, pos) && source.startsWith('genui', pos)) {
       const stop = source.indexOf('', pos + 7);
@@ -729,8 +1405,7 @@ export function prepareRichMarkdown(content) {
         end = stop + 1; const raw = source.slice(pos, end);
         try {
           const payload = parseLiteral(source.slice(pos + 7, stop), b);
-          node = legacyNode(payload, raw, b);
-          if (!node && plainRecord(payload)) node = { kind: 'archived-widget', family: Object.keys(payload).join(', ') || 'widget', data: payload, source: raw, inline: false };
+          node = genuiNode(payload, raw, b);
           if (node) tick(b, 'output', raw.length);
         } catch { node = null; /* malformed/non-literal/over-budget markers remain exact source */ }
         if (!node) { pos = end; continue; }
@@ -749,11 +1424,25 @@ export function prepareRichMarkdown(content) {
       if (found) { node = found.node; end = found.end; }
     }
     if (node) {
-      if (node.kind === 'grok' || node.kind === 'native-citation' || node.kind === 'archived-widget') { try { tick(b, 'output', end - pos); } catch { break; } }
+      if (node.kind === 'inert-source') {
+        try { tick(b, 'output', node.source.length); } catch { break; }
+        node.inline = INLINE.has(tag);
+      }
+      if (node.kind === 'component' && node.tag === 'text' && !source.slice(pos, end).includes('\n')) {
+        const before = source.slice(source.lastIndexOf('\n', pos - 1) + 1, pos);
+        const lineEnd = source.indexOf('\n', end), after = source.slice(end, lineEnd < 0 ? source.length : lineEnd);
+        // A text run in a Markdown cell/heading/paragraph must stay phrasing
+        // content; only a standalone text component creates a block marker.
+        if (before.trim() || after.trim()) node.inline = true;
+      }
+      if (node.kind === 'grok' || node.kind === 'native-citation' || node.kind === 'archived-widget' || node.kind === 'export-block') { try { tick(b, 'output', end - pos); } catch { break; } }
       let marker; try { marker = opaqueMarker(); while (source.includes(marker) || records.has(marker)) marker = opaqueMarker(); } catch { break; }
       b.fragments++; records.set(marker, node); output += source.slice(last, pos) + (node.inline ? marker : `\n\n${marker}\n\n`);
       last = end; pos = end;
     } else pos++;
   }
+  // A display caller must never re-interpret an unscanned tail as Markdown
+  // after a budget failure (for example as a live image or link).
+  if (preserveRejected && pos < source.length) return { content: source, records: new Map(), stats: b, literalOnly: true };
   return { content: output + source.slice(last), records, stats: b };
 }

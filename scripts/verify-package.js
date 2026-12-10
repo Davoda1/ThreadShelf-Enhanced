@@ -3,14 +3,12 @@
  * Packs the real tarball, installs it into a throwaway directory, and boots it
  * from an unrelated working directory.
  *
- * This is the check that `npx threadshelf` actually works. Unit tests can only
- * assert intent; the failure modes that matter here — a file missing from the
- * `files` allow-list, an asset resolved from process.cwd(), user data written
- * into the disposable install directory — only show up against a real install.
+ * This private package check covers the installed CLI, asset paths, dependency
+ * resolution and user-data location. Public releases distribute source archives.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -97,9 +95,37 @@ const verify = async (workspace) => {
 
   console.log('Installing the tarball into a clean directory...');
   run(['init', '-y'], installDir);
-  run(['install', tarball, '--no-audit', '--no-fund'], installDir);
+  run(
+    ['install', tarball, '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'],
+    installDir,
+  );
+  const manifest = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'));
+  const expected = JSON.parse(
+    await readFile(join(repoRoot, 'vendor/transformers/package-template.json'), 'utf8'),
+  );
+  const lock = JSON.parse(await readFile(join(installDir, 'package-lock.json'), 'utf8'));
+  for (const name of ['onnxruntime-node', 'onnxruntime-web', 'onnxruntime-common']) {
+    const copies = Object.entries(lock.packages).filter(([path]) => path.endsWith('/' + name));
+    const version = manifest.dependencies[name];
+    if (
+      !/^\d+\.\d+\.\d+$/.test(version) ||
+      !copies.length ||
+      copies.some(([, entry]) => entry.version !== version)
+    ) {
+      throw new Error('Unapproved runtime in packed installation: ' + name);
+    }
+  }
+  const copies = Object.entries(lock.packages).filter(([path]) =>
+    path.endsWith('/@huggingface/transformers'),
+  );
+  if (copies.length !== 1 || copies[0][1].version !== expected.version || !copies[0][1].inBundle) {
+    throw new Error(
+      'Expected the verified external-runtime Transformers package inside the tarball.',
+    );
+  }
+  run(['ci', '--no-audit', '--no-fund'], installDir);
 
-  const packageDir = join(installDir, 'node_modules', 'threadshelf');
+  const packageDir = join(installDir, 'node_modules', manifest.name);
   const bin = join(
     installDir,
     'node_modules',

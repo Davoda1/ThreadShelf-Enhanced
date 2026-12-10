@@ -221,15 +221,11 @@ export const buildThreadMarkdown = (
     lines.push(MD_HEADING[role]);
     if (fmtDate(t.createdAt)) lines.push(`*${fmtDate(t.createdAt)}*`, '');
     else lines.push('');
-    lines.push(turnText(t).trim(), '');
+    lines.push(turnText(t), '');
   }
 
-  return (
-    lines
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim() + '\n'
-  );
+  // The final empty element supplies the document newline without trimming message content.
+  return lines.join('\n');
 };
 
 export const slugify = (s: string): string =>

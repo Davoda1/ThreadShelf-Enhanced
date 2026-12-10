@@ -1,5 +1,6 @@
 import type {
   ArchiveInsights,
+  ParsedExportPreview,
   CollectionStats,
   ConversationListItem,
   IngestStreamEvent,
@@ -522,6 +523,7 @@ export const api = {
       collection: string;
       files: string[];
       duplicates: Array<{ sourceFile: string; name: string; canonicalPath: string }>;
+      details?: ParsedExportPreview[];
     }>(buildUrl('/api/ingest-preview', { folderPath, collection }), { signal });
   },
 

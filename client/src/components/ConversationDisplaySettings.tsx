@@ -121,6 +121,11 @@ export function ConversationDisplaySettings() {
             )}
           </p>
           <DisplayToggle
+            setting="hideIntermediateJson"
+            label="Hide intermediate JSON-only AI responses"
+            description="Hide a complete JSON-only AI message when another AI response follows before the next user message. Final JSON responses, explicit code examples and archived data stay unchanged."
+          />
+          <DisplayToggle
             setting="jsonAsCode"
             label="Render JSON as code"
             description="Show visible JSON-only AI responses in a JSON code block. Turn off to keep their original formatting."

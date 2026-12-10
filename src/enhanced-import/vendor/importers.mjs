@@ -395,7 +395,8 @@ async function zipBytes(entry, options, maxBytes) {
   if (entry.encrypted) throw new Error('Encrypted ZIP entries require an unencrypted export.');
   if (entry.uncompressedSize > maxBytes) throw new Error(`ZIP member exceeds ${Math.round(maxBytes / 1024 ** 2)} MiB safety limit: ${entry.filename}`);
   const chunks = []; let total = 0;
-  await entry.getData(new WritableStream({ write(chunk) { abort(options.signal); total += chunk.byteLength; if (total > maxBytes) throw new Error('Expanded ZIP member exceeded safety limit.'); chunks.push(Buffer.from(chunk)); } }), { checkSignature: true, useWebWorkers: false, signal: options.signal });
+  await entry.getData(new WritableStream({ write(chunk) { abort(options.signal); total += chunk.byteLength; if (total > entry.uncompressedSize || total > maxBytes) throw new Error('Expanded ZIP member exceeded safety limit.'); chunks.push(Buffer.from(chunk)); } }), { checkSignature: true, useWebWorkers: false, signal: options.signal });
+  if (total !== entry.uncompressedSize) throw new Error('Expanded ZIP size does not match its directory.');
   return Buffer.concat(chunks);
 }
 /** ZIP decompression uses stream backpressure, and remains cancellable when a
@@ -411,7 +412,7 @@ async function* zipChunks(entry, options, maxBytes) {
   try {
     for await (const chunk of stream.readable) {
       await checkpoint(options); total += chunk.byteLength;
-      if (total > maxBytes) throw new Error('Expanded ZIP member exceeded the configured streaming safety limit.');
+      if (total > entry.uncompressedSize || total > maxBytes) throw new Error('Expanded ZIP member exceeded the configured streaming safety limit.');
       yield chunk;
     }
     await pump;
@@ -567,8 +568,19 @@ export async function* importPaths(paths, options = {}) {
         const zip = new ZipReader(new DiskZipReader(handle, item.stat.size, options.limits.directoryBytes), { useWebWorkers: false });
         try {
           const entries = [];
-          for await (const entry of zip.getEntriesGenerator()) { abort(options.signal); if (entries.length >= options.limits.entries) throw new Error('ZIP contains too many entries.'); entries.push(entry); }
+          let previewLimited = false;
+          for await (const entry of zip.getEntriesGenerator()) {
+            abort(options.signal);
+            if (options.preview && entries.length >= options.preview.maxEntries) { previewLimited = true; break; }
+            if (entries.length >= options.limits.entries) throw new Error('ZIP contains too many entries.');
+            entries.push(entry);
+          }
+          if (previewLimited) { emit(options, { phase: 'deferred', sourceFile: filename }); continue; }
           validateEntries(entries, options.limits);
+          if (options.preview) {
+            const size = entries.reduce((sum, e) => !e.directory && candidate(e.filename) && !/\.zip$/i.test(e.filename) ? sum + e.uncompressedSize : sum, 0);
+            if (!options.preview.reserveExpanded(size)) { emit(options, { phase: 'deferred', sourceFile: filename }); continue; }
+          }
           const manifest = entries.find(e => e.filename === 'manifest.json');
           if (manifest && manifest.uncompressedSize <= 1024 * 1024) {
             try {
@@ -581,7 +593,16 @@ export async function* importPaths(paths, options = {}) {
             }
           }
           if (entries.some(e => /^db\/chunk-\d+\.json$/.test(e.filename))) { backups.push(filename); continue; }
-          for (const entry of entries) {
+          // Official exports sometimes place the HTML before the split JSON members.
+          // Only pair the named representations within the same archive directory.
+          const officialJSON = name => /^conversations(?:[-_]\d+)?\.json$/i.test(path.posix.basename(name));
+          const officialDirs = new Set(entries.filter(e => !e.directory && officialJSON(e.filename)).map(e => path.posix.dirname(e.filename)));
+          const isCompanion = e => /^chat\.html$/i.test(path.posix.basename(e.filename)) && officialDirs.has(path.posix.dirname(e.filename));
+          const companionDirs = new Set(entries.filter(isCompanion).map(e => path.posix.dirname(e.filename)));
+          const preferredKeys = new Map();
+          const ordered = [...entries.filter(e => !isCompanion(e)), ...entries.filter(isCompanion)];
+          let remembered = 0;
+          for (const entry of ordered) {
             abort(options.signal);
             if (entry.directory) continue;
             if (!candidate(entry.filename) || /\.zip$/i.test(entry.filename)) {
@@ -589,19 +610,47 @@ export async function* importPaths(paths, options = {}) {
               continue;
             }
             const sourceFile = filename + '!' + entry.filename;
+            const directory = path.posix.dirname(entry.filename);
+            const companion = isCompanion(entry);
+            const preferred = companionDirs.has(directory) && officialJSON(entry.filename);
             try {
               const limit = /\.html?$/i.test(entry.filename) ? options.limits.htmlBytes : options.limits.fileBytes;
               expanded += entry.uncompressedSize;
               if (expanded > options.limits.expandedBytes) throw new Error('Selected archives exceed the configured expanded-data safety limit.');
               let found = false;
-              for await (const record of parseSource(() => zipChunks(entry, options, options.limits.streamBytes), entry.uncompressedSize, sourceFile, options, () => zipBytes(entry, options, limit))) { found = true; abort(options.signal); yield record; }
+              for await (const record of parseSource(() => zipChunks(entry, options, options.limits.streamBytes), entry.uncompressedSize, sourceFile, options, () => zipBytes(entry, options, limit))) {
+                found = true;
+                abort(options.signal);
+                if ((companion || preferred) && record.provider === 'openai' && object(record.raw.mapping)) {
+                  const key = hash(record.conversationKey);
+                  if (companion && preferredKeys.get(directory)?.has(key)) continue;
+                  if (preferred) {
+                    if (!preferredKeys.has(directory)) preferredKeys.set(directory, new Set());
+                    const keys = preferredKeys.get(directory);
+                    if (!keys.has(key)) {
+                      if (++remembered > options.limits.records) throw new Error('Official ZIP exceeds the conversation identity limit.');
+                      keys.add(key);
+                    }
+                  }
+                }
+                yield record;
+              }
               if (!found) emit(options, { phase: 'skipped', sourceFile, message: 'No readable conversation turns.' });
               await tick();
-            } catch (error) { if (error.name === 'AbortError' || error.code === 'MEMORY_PRESSURE') throw error; emit(options, { phase: 'error', sourceFile, message: error.message }); yield diagnostic(error, sourceFile); }
+            } catch (error) {
+              if (error.name === 'AbortError' || error.code === 'MEMORY_PRESSURE') throw error;
+              if (companion && preferredKeys.get(directory)?.size) {
+                emit(options, { phase: 'warning', sourceFile, message: 'Could not read the accompanying chat.html. Native JSON records were retained. Check the original HTML for additional conversations.' });
+              } else {
+                emit(options, { phase: 'error', sourceFile, message: error.message });
+                yield diagnostic(error, sourceFile);
+              }
+            }
           }
         } finally { await zip.close(); await handle.close(); }
       } else {
         if (!Number.isSafeInteger(item.stat.size) || item.stat.size > options.limits.streamBytes) throw new Error('JSON exceeds the configured streaming input safety limit.');
+        if (options.preview && !options.preview.reserveExpanded(item.stat.size)) { emit(options, { phase: 'deferred', sourceFile: filename }); continue; }
         const handle = await fs.open(filename, 'r');
         try {
           const initial = await handle.stat();
@@ -631,6 +680,7 @@ export async function* importPaths(paths, options = {}) {
     const sourceFile = backups.join(';');
     try {
       abort(options.signal);
+      if (options.preview) { emit(options, { phase: 'deferred', sourceFile, message: 'Native backup verified during import.' }); return; }
       const backup = await loadBackup(backups, { signal: options.signal, beforeWholeDocument: options.beforeWholeDocument, limits: { jsonBytes: options.limits.fileBytes, databaseBytes: Math.min(options.limits.expandedBytes, 2 * 1024 ** 3), uploadBytes: Math.min(options.limits.zipBytes, 4 * 1024 ** 3) } });
       abort(options.signal);
       for (const record of normalizeDocument(backup, sourceFile, options)) if (record.turns.length) yield record;

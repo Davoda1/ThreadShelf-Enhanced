@@ -5,9 +5,11 @@ const mermaidAsset = fileURLToPath(
   new URL('../../client/public/renderer/mermaid.min.js', import.meta.url),
 );
 
-// Exercise both the original Jison diagrams and source-rebuilt Langium parsers.
+// Exercise the shipped diagram families and the embedded Langium parsers.
 // These tests load the exact shipped asset without the server or a network CDN.
 const diagrams = {
+  agentflow: 'agentflow-beta LR\nA[Editor] --> B[Proof]',
+  usecase: 'usecase-beta\nactor Reader\nReader --> Borrow',
   flowchart: '---\ntitle: Saved diagram\n---\nflowchart LR\n A[First] --> B[Second]',
   sequence: 'sequenceDiagram\n participant A\n participant B\n A->>B: Hello\n B-->>A: Received',
   class: 'classDiagram\n Animal <|-- Duck\n Animal : +int age\n Duck : +swim()',

@@ -1,4 +1,5 @@
 import { after, it } from 'node:test';
+import { MODEL_REVISION } from '../src/embedding-cache.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const root = await mkdtemp(join(tmpdir(), 'threadshelf-model-identity-'));
-const model = join(root, 'Xenova/paraphrase-multilingual-MiniLM-L12-v2');
+const model = join(root, 'Xenova/paraphrase-multilingual-MiniLM-L12-v2', MODEL_REVISION);
 await mkdir(join(model, 'onnx'), { recursive: true });
 after(() => rm(root, { recursive: true, force: true }));
 const files = [
@@ -30,9 +31,15 @@ const identity = async (mutateWhileLoading = false, downloadMissing = false) => 
       `
       import { mock } from 'node:test';
       import { writeFile } from 'node:fs/promises';
+      import assert from 'node:assert/strict';
       const exports = {
         env: {},
-        pipeline: async () => {
+        pipeline: async (task, source, options) => {
+          assert.equal(task, 'feature-extraction');
+          assert.equal(options.revision, ${JSON.stringify(MODEL_REVISION)});
+          assert.equal(options.local_files_only, ${!downloadMissing});
+          assert.equal(source, ${JSON.stringify(downloadMissing ? 'Xenova/paraphrase-multilingual-MiniLM-L12-v2' : model)});
+          assert.equal(exports.env.remotePathTemplate, ${JSON.stringify('{model}/resolve/' + MODEL_REVISION + '/')});
           if (${mutateWhileLoading}) await writeFile(${JSON.stringify(join(model, 'tokenizer.json'))}, 'changed during load');
           if (${downloadMissing}) await writeFile(${JSON.stringify(join(model, 'onnx/model_quantized.onnx'))}, 'synthetic newly downloaded weights');
           return async () => ({data: new Float32Array(384), dims:[1,384]});

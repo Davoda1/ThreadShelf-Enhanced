@@ -16,7 +16,7 @@ Linux x64, from the new source directory:
 
 ```bash
 bash setup-threadshelf.sh
-.local/node-v26.13.0-linux-x64/bin/node scripts/migrate-installation.mjs \
+.local/node-v26.15.0-linux-x64/bin/node scripts/migrate-installation.mjs \
   --stopped --source /path/to/old-installation --target /path/to/new-installation
 ```
 
@@ -24,7 +24,7 @@ Windows x64, from the new source directory:
 
 ```powershell
 .\setup-threadshelf.ps1
-.\.local\node-v26.13.0-win-x64\node.exe scripts\migrate-installation.mjs `
+.\.local\node-v26.15.0-win-x64\node.exe scripts\migrate-installation.mjs `
   --stopped --source 'D:\Apps\ThreadShelf-OLD' --target 'D:\Apps\ThreadShelf'
 ```
 
@@ -59,6 +59,13 @@ copied. The helper never deletes the old installation.
   Only remove the old installation after those checks and all dependency warnings
   are resolved. A clean audit covers configuration and symlinks, not every stored
   source reference or attachment.
+
+For 1.5.0, check a known exact phrase, a semantic query and a representative
+multilingual query on a retained collection. The runtime verifies model assets
+before reusing them and includes model inputs and runtime versions in its
+embedding identity. An older embedding fingerprint can require recomputation
+when indexing. Confirm the expected conversation opens through the server and
+a compatible reader before retiring the backup.
 
 Repeat the audit without copying or modifying either installation:
 
